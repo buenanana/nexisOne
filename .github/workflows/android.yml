@@ -47,7 +47,7 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nexis-one-release.jks"
           test -s "$RUNNER_TEMP/nexis-one-release.jks"
 
-      - name: Build debug and signed release APKs
+      - name: Build signed release APK
         if: github.event_name != 'pull_request'
         env:
           NEXISONE_KEYSTORE_PATH: ${{ runner.temp }}/nexis-one-release.jks
@@ -57,7 +57,7 @@ jobs:
             echo "NEXISONE_SIGNING_PASSWORD is not configured."
             exit 1
           fi
-          gradle assembleDebug assembleRelease
+          gradle assembleRelease
 
       - name: Build debug APK for pull requests
         if: github.event_name == 'pull_request'
@@ -67,13 +67,6 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: nexis-one-debug
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
 
       - name: Upload signed release APK
         if: github.event_name != 'pull_request'
