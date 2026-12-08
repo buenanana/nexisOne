@@ -7,7 +7,7 @@ android {
     namespace = "com.nexis.one"
     compileSdk {
         version = release(37) {
-            minorApiLevel = 1
+            minorApiLevel = 0
         }
     }
 
