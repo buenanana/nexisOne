@@ -21,6 +21,21 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("NEXISONE_KEYSTORE_PATH") ?: "nexis-one-release.jks")
+            storePassword = System.getenv("NEXISONE_SIGNING_PASSWORD") ?: ""
+            keyAlias = "nexis-one"
+            keyPassword = System.getenv("NEXISONE_SIGNING_PASSWORD") ?: ""
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
