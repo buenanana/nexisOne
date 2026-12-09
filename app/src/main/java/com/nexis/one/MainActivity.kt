@@ -367,11 +367,11 @@ private fun StartScreen(
                         val draggedInfo = gridState.layoutInfo.visibleItemsInfo
                             .firstOrNull { it.key == tile.packageName }
                         if (draggedInfo != null) {
-                            val draggedLeft = draggedInfo.offset.x + dragOffset.x
-                            val draggedTop = draggedInfo.offset.y + dragOffset.y
+                            val draggedLeft = draggedInfo.offset.x.toFloat() + dragOffset.x
+                            val draggedTop = draggedInfo.offset.y.toFloat() + dragOffset.y
                             val draggedRight = draggedLeft + draggedInfo.size.width
                             val draggedBottom = draggedTop + draggedInfo.size.height
-                            val draggedArea = draggedInfo.size.width.toFloat() * draggedInfo.size.height
+                            val draggedArea = draggedInfo.size.width.toFloat() * draggedInfo.size.height.toFloat()
 
                             val target = gridState.layoutInfo.visibleItemsInfo
                                 .asSequence()
@@ -382,15 +382,15 @@ private fun StartScreen(
                                 }
                                 .mapNotNull { info ->
                                     val overlapWidth = (
-                                        minOf(draggedRight, info.offset.x + info.size.width) -
-                                            maxOf(draggedLeft, info.offset.x)
-                                        ).coerceAtLeast(0)
+                                        minOf(draggedRight, (info.offset.x + info.size.width).toFloat()) -
+                                            maxOf(draggedLeft, info.offset.x.toFloat())
+                                        ).coerceAtLeast(0f)
                                     val overlapHeight = (
-                                        minOf(draggedBottom, info.offset.y + info.size.height) -
-                                            maxOf(draggedTop, info.offset.y)
-                                        ).coerceAtLeast(0)
-                                    val overlapArea = overlapWidth.toFloat() * overlapHeight
-                                    val targetArea = info.size.width.toFloat() * info.size.height
+                                        minOf(draggedBottom, (info.offset.y + info.size.height).toFloat()) -
+                                            maxOf(draggedTop, info.offset.y.toFloat())
+                                        ).coerceAtLeast(0f)
+                                    val overlapArea = overlapWidth * overlapHeight
+                                    val targetArea = info.size.width.toFloat() * info.size.height.toFloat()
                                     val smallerArea = minOf(draggedArea, targetArea)
                                     if (smallerArea > 0f && overlapArea >= smallerArea * 0.15f) {
                                         info to overlapArea
