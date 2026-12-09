@@ -220,8 +220,7 @@ private fun LauncherShell(
         val targetIndex = pinnedTiles.indexOfFirst { it.packageName == targetPackage }
         if (fromIndex < 0 || targetIndex < 0 || fromIndex == targetIndex) return
         val moved = pinnedTiles.removeAt(fromIndex)
-        val insertionIndex = if (fromIndex < targetIndex) targetIndex - 1 else targetIndex
-        pinnedTiles.add(insertionIndex.coerceIn(0, pinnedTiles.size), moved)
+        pinnedTiles.add(targetIndex.coerceIn(0, pinnedTiles.size), moved)
     }
 
     Box(
@@ -364,7 +363,7 @@ private fun StartScreen(
                         val target = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
                             info.key is String &&
                                 info.key != tile.packageName &&
-                                info.key in pinnedTiles.map { it.packageName } &&
+                                pinnedTiles.any { it.packageName == info.key } &&
                                 centerX >= info.offset.x &&
                                 centerX <= info.offset.x + info.size.width &&
                                 centerY >= info.offset.y &&
