@@ -298,165 +298,152 @@ private fun StartScreen(
     onResizeTile: (PinnedTile) -> Unit,
     onMoveTile: (String, String) -> Unit
 ) {
-    var isEditing by remember { mutableStateOf(false) }
+    var selectedPackage by remember { mutableStateOf<String?>(null) }
     var draggedPackage by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     val gridState = rememberLazyGridState()
+    val isEditing = selectedPackage != null
 
-    BackHandler(enabled = isEditing) {
-        isEditing = false
+    fun exitEditing() {
+        selectedPackage = null
         draggedPackage = null
         dragOffset = Offset.Zero
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Fixed(4),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 18.dp),
-            contentPadding = PaddingValues(top = 34.dp, bottom = 52.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            item(span = { GridItemSpan(4) }) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (isEditing) 38.dp else 0.dp),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    if (isEditing) {
-                        TextButton(
-                            onClick = {
-                                isEditing = false
-                                draggedPackage = null
-                                dragOffset = Offset.Zero
-                            }
-                        ) {
-                            Text("DONE", color = MetroAccent, fontSize = 17.sp)
-                        }
-                    }
-                }
-            }
+    BackHandler(enabled = isEditing, onBack = ::exitEditing)
 
-            gridItems(
-                items = pinnedTiles.filter { appsByPackage.containsKey(it.packageName) },
-                key = { it.packageName },
-                span = { tile -> GridItemSpan(tile.size.columns) }
-            ) { tile ->
-                val app = appsByPackage[tile.packageName] ?: return@gridItems
-                Box(
+    LazyVerticalGrid(
+        state = gridState,
+        columns = GridCells.Fixed(4),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 18.dp)
+            .clickable(enabled = isEditing) { exitEditing() },
+        contentPadding = PaddingValues(top = 34.dp, bottom = 52.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        gridItems(
+            items = pinnedTiles.filter { appsByPackage.containsKey(it.packageName) },
+            key = { it.packageName },
+            span = { tile -> GridItemSpan(tile.size.columns) }
+        ) { tile ->
+            val app = appsByPackage[tile.packageName] ?: return@gridItems
+            val isSelected = selectedPackage == tile.packageName
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(if (tile.size == TileSize.WIDE) 2f else 1f)
+            ) {
+                AppTile(
+                    app = app,
+                    tileSize = tile.size,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(if (tile.size == TileSize.WIDE) 2f else 1f)
-                ) {
-                    AppTile(
-                        app = app,
-                        tileSize = tile.size,
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationX = if (draggedPackage == tile.packageName) dragOffset.x else 0f
+                            translationY = if (draggedPackage == tile.packageName) dragOffset.y else 0f
+                            alpha = if (draggedPackage == tile.packageName) 0.82f else 1f
+                        },
+                    isEditing = isEditing,
+                    isSelected = isSelected,
+                    onDragStart = {
+                        draggedPackage = tile.packageName
+                        dragOffset = Offset.Zero
+                    },
+                    onDrag = { amount -> dragOffset += amount },
+                    onDragEnd = {
+                        val draggedInfo = gridState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.key == tile.packageName }
+                        if (draggedInfo != null) {
+                            val centerX = draggedInfo.offset.x + draggedInfo.size.width / 2f + dragOffset.x
+                            val centerY = draggedInfo.offset.y + draggedInfo.size.height / 2f + dragOffset.y
+                            val target = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+                                info.key is String &&
+                                    info.key != tile.packageName &&
+                                    pinnedTiles.any { it.packageName == info.key } &&
+                                    centerX >= info.offset.x &&
+                                    centerX <= info.offset.x + info.size.width &&
+                                    centerY >= info.offset.y &&
+                                    centerY <= info.offset.y + info.size.height
+                            }
+                            (target?.key as? String)?.let { targetPackage ->
+                                onMoveTile(tile.packageName, targetPackage)
+                            }
+                        }
+                        draggedPackage = null
+                        dragOffset = Offset.Zero
+                    },
+                    onEnterEditMode = { selectedPackage = tile.packageName },
+                    onExitEditMode = ::exitEditing,
+                    onClick = { onLaunchApp(app) }
+                )
+
+                if (isSelected) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                translationX = if (draggedPackage == tile.packageName) dragOffset.x else 0f
-                                translationY = if (draggedPackage == tile.packageName) dragOffset.y else 0f
-                                alpha = if (draggedPackage == tile.packageName) 0.82f else 1f
+                            .align(Alignment.TopEnd)
+                            .offset(x = 12.dp, y = (-12).dp)
+                            .size(34.dp)
+                            .background(Color.White, CircleShape)
+                            .clickable {
+                                onUnpinTile(tile)
+                                exitEditing()
                             },
-                        isEditing = isEditing,
-                        onDragStart = {
-                            draggedPackage = tile.packageName
-                            dragOffset = Offset.Zero
-                        },
-                        onDrag = { amount -> dragOffset += amount },
-                        onDragEnd = {
-                            val draggedInfo = gridState.layoutInfo.visibleItemsInfo
-                                .firstOrNull { it.key == tile.packageName }
-                            if (draggedInfo != null) {
-                                val centerX = draggedInfo.offset.x + draggedInfo.size.width / 2f + dragOffset.x
-                                val centerY = draggedInfo.offset.y + draggedInfo.size.height / 2f + dragOffset.y
-                                val target = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
-                                    info.key is String &&
-                                        info.key != tile.packageName &&
-                                        pinnedTiles.any { it.packageName == info.key } &&
-                                        centerX >= info.offset.x &&
-                                        centerX <= info.offset.x + info.size.width &&
-                                        centerY >= info.offset.y &&
-                                        centerY <= info.offset.y + info.size.height
-                                }
-                                (target?.key as? String)?.let { targetPackage ->
-                                    onMoveTile(tile.packageName, targetPackage)
-                                }
-                            }
-                            draggedPackage = null
-                            dragOffset = Offset.Zero
-                        },
-                        onEnterEditMode = { isEditing = true },
-                        onClick = { onLaunchApp(app) }
-                    )
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Unpin ${app.label}",
+                            tint = Color.Black,
+                            modifier = Modifier.size(23.dp)
+                        )
+                    }
 
-                    if (isEditing) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = 12.dp, y = (-12).dp)
-                                .size(34.dp)
-                                .background(Color.White, CircleShape)
-                                .clickable { onUnpinTile(tile) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Unpin ${app.label}",
-                                tint = Color.Black,
-                                modifier = Modifier.size(23.dp)
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .offset(x = 12.dp, y = 12.dp)
-                                .size(34.dp)
-                                .background(Color.White, CircleShape)
-                                .clickable { onResizeTile(tile) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (tile.size == TileSize.WIDE) {
-                                    Icons.Filled.NorthWest
-                                } else {
-                                    Icons.Filled.SouthEast
-                                },
-                                contentDescription = when (tile.size) {
-                                    TileSize.WIDE -> "Resize ${app.label} to small"
-                                    else -> "Resize ${app.label} larger"
-                                },
-                                tint = Color.Black,
-                                modifier = Modifier.size(23.dp)
-                            )
-                        }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 12.dp, y = 12.dp)
+                            .size(34.dp)
+                            .background(Color.White, CircleShape)
+                            .clickable { onResizeTile(tile) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (tile.size == TileSize.WIDE) {
+                                Icons.Filled.NorthWest
+                            } else {
+                                Icons.Filled.SouthEast
+                            },
+                            contentDescription = when (tile.size) {
+                                TileSize.WIDE -> "Resize ${app.label} to small"
+                                else -> "Resize ${app.label} larger"
+                            },
+                            tint = Color.Black,
+                            modifier = Modifier.size(23.dp)
+                        )
                     }
                 }
             }
+        }
 
-            if (pinnedTiles.isEmpty()) {
-                item(span = { GridItemSpan(4) }) {
-                    Text(
-                        text = "Your Start screen is empty. Open the App list and press and hold an app to pin it here.",
-                        color = SecondaryText,
-                        fontSize = 15.sp
-                    )
-                }
-            }
-
+        if (pinnedTiles.isEmpty()) {
             item(span = { GridItemSpan(4) }) {
                 Text(
-                    text = "Swipe to see all apps",
+                    text = "Your Start screen is empty. Open the App list and press and hold an app to pin it here.",
                     color = SecondaryText,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(top = 8.dp)
+                    fontSize = 15.sp
                 )
             }
+        }
+
+        item(span = { GridItemSpan(4) }) {
+            Text(
+                text = "Swipe to see all apps",
+                color = SecondaryText,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 8.dp)
+            )
         }
     }
 }
@@ -468,10 +455,12 @@ private fun AppTile(
     tileSize: TileSize,
     modifier: Modifier = Modifier,
     isEditing: Boolean = false,
+    isSelected: Boolean = false,
     onDragStart: (Offset) -> Unit = {},
     onDrag: (Offset) -> Unit = {},
     onDragEnd: () -> Unit = {},
     onEnterEditMode: () -> Unit,
+    onExitEditMode: () -> Unit,
     onClick: () -> Unit
 ) {
     val iconBitmap = remember(app.packageName) {
@@ -483,7 +472,7 @@ private fun AppTile(
         modifier = modifier
             .background(MetroAccent)
             .then(
-                if (isEditing) {
+                if (isSelected) {
                     Modifier.pointerInput(app.packageName) {
                         detectDragGesturesAfterLongPress(
                             onDragStart = onDragStart,
@@ -497,7 +486,9 @@ private fun AppTile(
                     }
                 } else {
                     Modifier.combinedClickable(
-                        onClick = onClick,
+                        onClick = {
+                            if (isEditing) onExitEditMode() else onClick()
+                        },
                         onLongClick = onEnterEditMode
                     )
                 }
