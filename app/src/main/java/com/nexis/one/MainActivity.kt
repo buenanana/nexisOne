@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -480,6 +481,9 @@ private fun AppTile(
         app.icon.toBitmap(width = 96, height = 96).asImageBitmap()
     }
     val compact = tileSize == TileSize.SMALL
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
 
     Column(
         modifier = modifier
@@ -488,13 +492,13 @@ private fun AppTile(
                 if (isSelected) {
                     Modifier.pointerInput(app.packageName) {
                         detectDragGestures(
-                            onDragStart = onDragStart,
+                            onDragStart = { currentOnDragStart(it) },
                             onDrag = { change, amount ->
                                 change.consume()
-                                onDrag(amount)
+                                currentOnDrag(amount)
                             },
-                            onDragEnd = onDragEnd,
-                            onDragCancel = onDragEnd
+                            onDragEnd = { currentOnDragEnd() },
+                            onDragCancel = { currentOnDragEnd() }
                         )
                     }
                 } else {
