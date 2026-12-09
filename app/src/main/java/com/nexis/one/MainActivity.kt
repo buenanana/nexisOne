@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,9 +33,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,11 +58,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import org.json.JSONArray
@@ -206,6 +216,15 @@ private fun LauncherShell(
         if (index >= 0) pinnedTiles[index] = pinnedTiles[index].copy(size = size)
     }
 
+    fun moveTile(fromPackage: String, targetPackage: String) {
+        val fromIndex = pinnedTiles.indexOfFirst { it.packageName == fromPackage }
+        val targetIndex = pinnedTiles.indexOfFirst { it.packageName == targetPackage }
+        if (fromIndex < 0 || targetIndex < 0 || fromIndex == targetIndex) return
+        val moved = pinnedTiles.removeAt(fromIndex)
+        val insertionIndex = if (fromIndex < targetIndex) targetIndex - 1 else targetIndex
+        pinnedTiles.add(insertionIndex.coerceIn(0, pinnedTiles.size), moved)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -227,7 +246,8 @@ private fun LauncherShell(
                 appsByPackage = appByPackage,
                 onLaunchApp = onLaunchApp,
                 onUnpinTile = ::unpinTile,
-                onResizeTile = ::resizeTile
+                onResizeTile = ::resizeTile,
+                onMoveTile = ::moveTile
             )
         } else {
             AppListScreen(
@@ -265,11 +285,17 @@ private fun StartScreen(
     appsByPackage: Map<String, LauncherApp>,
     onLaunchApp: (LauncherApp) -> Unit,
     onUnpinTile: (PinnedTile) -> Unit,
-    onResizeTile: (PinnedTile, TileSize) -> Unit
+    onResizeTile: (PinnedTile, TileSize) -> Unit,
+    onMoveTile: (String, String) -> Unit
 ) {
     var selectedTile by remember { mutableStateOf<PinnedTile?>(null) }
+    var reorderMode by remember { mutableStateOf(false) }
+    var draggedPackage by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    val gridState = rememberLazyGridState()
 
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Fixed(4),
         modifier = Modifier
             .fillMaxSize()
@@ -280,14 +306,33 @@ private fun StartScreen(
     ) {
         item(span = { GridItemSpan(4) }) {
             Column {
-                Text(
-                    text = "START",
-                    color = Color.White,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Light,
-                    letterSpacing = 1.sp
-                )
-                Spacer(modifier = Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "START",
+                        color = Color.White,
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Light,
+                        letterSpacing = 1.sp
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        reorderMode = !reorderMode
+                        draggedPackage = null
+                        dragOffset = Offset.Zero
+                    }) {
+                        Text(if (reorderMode) "DONE" else "EDIT", color = MetroAccent)
+                    }
+                }
+                if (reorderMode) {
+                    Text(
+                        text = "Press and hold a tile, then drag it to a new position",
+                        color = SecondaryText,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
             }
         }
 
@@ -303,6 +348,36 @@ private fun StartScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(if (tile.size == TileSize.WIDE) 2f else 1f),
+                reorderMode = reorderMode,
+                isDragged = draggedPackage == tile.packageName,
+                dragOffset = dragOffset,
+                onDragStart = {
+                    draggedPackage = tile.packageName
+                    dragOffset = Offset.Zero
+                },
+                onDrag = { amount -> dragOffset += amount },
+                onDragEnd = {
+                    val draggedInfo = gridState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.key == tile.packageName }
+                    if (draggedInfo != null) {
+                        val centerX = draggedInfo.offset.x + draggedInfo.size.width / 2f + dragOffset.x
+                        val centerY = draggedInfo.offset.y + draggedInfo.size.height / 2f + dragOffset.y
+                        val target = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+                            info.key is String &&
+                                info.key != tile.packageName &&
+                                info.key in pinnedTiles.map { it.packageName } &&
+                                centerX >= info.offset.x &&
+                                centerX <= info.offset.x + info.size.width &&
+                                centerY >= info.offset.y &&
+                                centerY <= info.offset.y + info.size.height
+                        }
+                        (target?.key as? String)?.let { targetPackage ->
+                            onMoveTile(tile.packageName, targetPackage)
+                        }
+                    }
+                    draggedPackage = null
+                    dragOffset = Offset.Zero
+                },
                 onClick = { onLaunchApp(app) },
                 onLongClick = { selectedTile = tile }
             )
@@ -379,6 +454,12 @@ private fun AppTile(
     app: LauncherApp,
     tileSize: TileSize,
     modifier: Modifier = Modifier,
+    reorderMode: Boolean = false,
+    isDragged: Boolean = false,
+    dragOffset: Offset = Offset.Zero,
+    onDragStart: (Offset) -> Unit = {},
+    onDrag: (Offset) -> Unit = {},
+    onDragEnd: () -> Unit = {},
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -389,10 +470,31 @@ private fun AppTile(
 
     Column(
         modifier = modifier
+            .graphicsLayer {
+                translationX = if (isDragged) dragOffset.x else 0f
+                translationY = if (isDragged) dragOffset.y else 0f
+                alpha = if (isDragged) 0.82f else 1f
+            }
             .background(MetroAccent)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
+            .then(
+                if (reorderMode) {
+                    Modifier.pointerInput(app.packageName) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = onDragStart,
+                            onDrag = { change, amount ->
+                                change.consume()
+                                onDrag(amount)
+                            },
+                            onDragEnd = onDragEnd,
+                            onDragCancel = onDragEnd
+                        )
+                    }
+                } else {
+                    Modifier.combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick
+                    )
+                }
             )
             .padding(if (compact) 6.dp else 12.dp),
         verticalArrangement = Arrangement.SpaceBetween
@@ -422,10 +524,15 @@ private fun AppListScreen(
 ) {
     var selectedApp by remember { mutableStateOf<LauncherApp?>(null) }
     var showLetterPicker by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
-    val groupedApps = remember(apps) {
-        apps.groupBy { app ->
+    val filteredApps = remember(apps, searchQuery) {
+        if (searchQuery.isBlank()) apps
+        else apps.filter { it.label.contains(searchQuery.trim(), ignoreCase = true) }
+    }
+    val groupedApps = remember(filteredApps) {
+        filteredApps.groupBy { app ->
             app.label.firstOrNull()?.uppercaseChar()?.toString() ?: "#"
         }.toSortedMap()
     }
@@ -454,12 +561,48 @@ private fun AppListScreen(
             modifier = Modifier.padding(top = 28.dp, bottom = 12.dp)
         )
 
+        TextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+            placeholder = { Text("Search apps", color = SecondaryText) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = "Search apps",
+                    tint = MetroAccent
+                )
+            },
+            singleLine = true,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color(0xFF202020),
+                unfocusedContainerColor = Color(0xFF202020),
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                cursorColor = MetroAccent,
+                focusedIndicatorColor = MetroAccent,
+                unfocusedIndicatorColor = SecondaryText
+            )
+        )
+
         Box(modifier = Modifier.weight(1f)) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 56.dp)
         ) {
+            if (groupedApps.isEmpty()) {
+                item {
+                    Text(
+                        text = if (searchQuery.isBlank()) "No apps available" else "No apps found",
+                        color = SecondaryText,
+                        fontSize = 15.sp,
+                        modifier = Modifier.padding(top = 20.dp)
+                    )
+                }
+            }
             groupedApps.forEach { (letter, letterApps) ->
                 item(key = "header-$letter") {
                     Text(
