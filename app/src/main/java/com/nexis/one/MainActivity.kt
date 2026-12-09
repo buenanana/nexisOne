@@ -7,6 +7,16 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import kotlinx.coroutines.delay
+import kotlin.math.absoluteValue
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -258,23 +268,36 @@ private fun LauncherShell(
                 }
             )
     ) {
-        if (currentPage == 0) {
-            StartScreen(
-                pinnedTiles = pinnedTiles,
-                appsByPackage = appByPackage,
-                onLaunchApp = onLaunchApp,
-                onUnpinTile = ::unpinTile,
-                onResizeTile = ::resizeTile,
-                onMoveTile = ::moveTile,
-                onEditingChanged = { isTileEditing = it }
-            )
-        } else {
-            AppListScreen(
-                apps = apps,
-                pinnedPackages = pinnedTiles.map { it.packageName }.toSet(),
-                onLaunchApp = onLaunchApp,
-                onPinApp = ::pinApp
-            )
+        AnimatedContent(
+            targetState = currentPage,
+            transitionSpec = {
+                val enteringFrom = if (targetState == 1) 1 else -1
+                val leavingTo = -enteringFrom
+                (slideInHorizontally(tween(280)) { width -> width * enteringFrom } +
+                    fadeIn(tween(220))) togetherWith
+                    (slideOutHorizontally(tween(280)) { width -> width * leavingTo } +
+                        fadeOut(tween(160)))
+            },
+            label = "start-app-list-transition"
+        ) { page ->
+            if (page == 0) {
+                StartScreen(
+                    pinnedTiles = pinnedTiles,
+                    appsByPackage = appByPackage,
+                    onLaunchApp = onLaunchApp,
+                    onUnpinTile = ::unpinTile,
+                    onResizeTile = ::resizeTile,
+                    onMoveTile = ::moveTile,
+                    onEditingChanged = { isTileEditing = it }
+                )
+            } else {
+                AppListScreen(
+                    apps = apps,
+                    pinnedPackages = pinnedTiles.map { it.packageName }.toSet(),
+                    onLaunchApp = onLaunchApp,
+                    onPinApp = ::pinApp
+                )
+            }
         }
 
         Row(
@@ -347,6 +370,7 @@ private fun StartScreen(
             val isSelected = selectedPackage == tile.packageName
             Box(
                 modifier = Modifier
+                    .animateItem()
                     .fillMaxWidth()
                     .aspectRatio(if (tile.size == TileSize.WIDE) 2f else 1f)
             ) {
@@ -533,9 +557,39 @@ private fun AppTile(
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val selectionScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.035f else 1f,
+        animationSpec = tween(180),
+        label = "tile-selection-scale"
+    )
+    var showingBack by remember(app.packageName) { mutableStateOf(false) }
+    val flipEnabled = !compact && !isEditing
 
-    Column(
+    LaunchedEffect(app.packageName, tileSize, isEditing) {
+        if (!flipEnabled) {
+            showingBack = false
+        } else {
+            val stagger = app.packageName.hashCode().toLong().absoluteValue % 2600L
+            delay(1700L + stagger)
+            while (true) {
+                showingBack = !showingBack
+                delay(6200L + stagger / 2L)
+            }
+        }
+    }
+
+    val flipRotation by animateFloatAsState(
+        targetValue = if (showingBack) 180f else 0f,
+        animationSpec = tween(760),
+        label = "tile-3d-flip"
+    )
+
+    Box(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = selectionScale
+                scaleY = selectionScale
+            }
             .background(MetroAccent)
             .then(
                 if (isSelected) {
@@ -559,21 +613,58 @@ private fun AppTile(
                     )
                 }
             )
-            .padding(if (compact) 6.dp else 12.dp),
-        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Image(
-            bitmap = iconBitmap,
-            contentDescription = app.label,
-            modifier = Modifier.size(if (compact) 24.dp else 38.dp)
-        )
-        Text(
-            text = app.label,
-            color = Color.White,
-            fontSize = if (compact) 9.sp else 14.sp,
-            maxLines = if (compact) 1 else 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (flipRotation < 90f || compact) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        rotationX = if (compact) 0f else flipRotation
+                        cameraDistance = 18f * density
+                    }
+                    .padding(if (compact) 6.dp else 12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Image(
+                    bitmap = iconBitmap,
+                    contentDescription = app.label,
+                    modifier = Modifier.size(if (compact) 24.dp else 38.dp)
+                )
+                Text(
+                    text = app.label,
+                    color = Color.White,
+                    fontSize = if (compact) 9.sp else 14.sp,
+                    maxLines = if (compact) 1 else 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        rotationX = flipRotation - 180f
+                        cameraDistance = 18f * density
+                    }
+                    .padding(if (tileSize == TileSize.WIDE) 16.dp else 12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = app.label.uppercase(),
+                    color = Color.White,
+                    fontSize = if (tileSize == TileSize.WIDE) 19.sp else 15.sp,
+                    fontWeight = FontWeight.Light,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "TAP TO OPEN",
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 10.sp,
+                    letterSpacing = 1.sp
+                )
+            }
+        }
     }
 }
 
