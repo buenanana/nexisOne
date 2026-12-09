@@ -311,6 +311,8 @@ private fun StartScreen(
     var selectedPackage by remember { mutableStateOf<String?>(null) }
     var draggedPackage by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragLastLayoutOffset by remember { mutableStateOf<Offset?>(null) }
+    var lastDropTargetPackage by remember { mutableStateOf<String?>(null) }
     val gridState = rememberLazyGridState()
     val isEditing = selectedPackage != null
 
@@ -318,6 +320,8 @@ private fun StartScreen(
         selectedPackage = null
         draggedPackage = null
         dragOffset = Offset.Zero
+        dragLastLayoutOffset = null
+        lastDropTargetPackage = null
         onEditingChanged(false)
     }
 
@@ -361,17 +365,35 @@ private fun StartScreen(
                     onDragStart = {
                         draggedPackage = tile.packageName
                         dragOffset = Offset.Zero
+                        lastDropTargetPackage = null
+                        dragLastLayoutOffset = gridState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.key == tile.packageName }
+                            ?.let { Offset(it.offset.x.toFloat(), it.offset.y.toFloat()) }
                     },
-                    onDrag = { amount -> dragOffset += amount },
-                    onDragEnd = {
+                    onDrag = { amount ->
                         val draggedInfo = gridState.layoutInfo.visibleItemsInfo
                             .firstOrNull { it.key == tile.packageName }
                         if (draggedInfo != null) {
-                            val draggedLeft = draggedInfo.offset.x.toFloat() + dragOffset.x
-                            val draggedTop = draggedInfo.offset.y.toFloat() + dragOffset.y
-                            val draggedRight = draggedLeft + draggedInfo.size.width
-                            val draggedBottom = draggedTop + draggedInfo.size.height
-                            val draggedArea = draggedInfo.size.width.toFloat() * draggedInfo.size.height.toFloat()
+                            val currentLayoutOffset = Offset(
+                                draggedInfo.offset.x.toFloat(),
+                                draggedInfo.offset.y.toFloat()
+                            )
+                            val layoutCorrection = dragLastLayoutOffset
+                                ?.minus(currentLayoutOffset)
+                                ?: Offset.Zero
+                            val nextDragOffset = dragOffset + layoutCorrection + amount
+                            dragOffset = nextDragOffset
+                            dragLastLayoutOffset = currentLayoutOffset
+
+                            val draggedCenter = currentLayoutOffset + nextDragOffset + Offset(
+                                draggedInfo.size.width / 2f,
+                                draggedInfo.size.height / 2f
+                            )
+                            val threshold = maxOf(
+                                draggedInfo.size.width,
+                                draggedInfo.size.height
+                            ) * 0.75f
+                            val thresholdSquared = threshold * threshold
 
                             val target = gridState.layoutInfo.visibleItemsInfo
                                 .asSequence()
@@ -381,32 +403,36 @@ private fun StartScreen(
                                         pinnedTiles.any { it.packageName == info.key }
                                 }
                                 .mapNotNull { info ->
-                                    val overlapWidth = (
-                                        minOf(draggedRight, (info.offset.x + info.size.width).toFloat()) -
-                                            maxOf(draggedLeft, info.offset.x.toFloat())
-                                        ).coerceAtLeast(0f)
-                                    val overlapHeight = (
-                                        minOf(draggedBottom, (info.offset.y + info.size.height).toFloat()) -
-                                            maxOf(draggedTop, info.offset.y.toFloat())
-                                        ).coerceAtLeast(0f)
-                                    val overlapArea = overlapWidth * overlapHeight
-                                    val targetArea = info.size.width.toFloat() * info.size.height.toFloat()
-                                    val smallerArea = minOf(draggedArea, targetArea)
-                                    if (smallerArea > 0f && overlapArea >= smallerArea * 0.15f) {
-                                        info to overlapArea
+                                    val targetCenterX = info.offset.x + info.size.width / 2f
+                                    val targetCenterY = info.offset.y + info.size.height / 2f
+                                    val dx = draggedCenter.x - targetCenterX
+                                    val dy = draggedCenter.y - targetCenterY
+                                    val distanceSquared = dx * dx + dy * dy
+                                    if (distanceSquared <= thresholdSquared) {
+                                        info to distanceSquared
                                     } else {
                                         null
                                     }
                                 }
-                                .maxByOrNull { it.second }
+                                .minByOrNull { it.second }
                                 ?.first
 
-                            (target?.key as? String)?.let { targetPackage ->
-                                onMoveTile(tile.packageName, targetPackage)
+                            val targetPackage = target?.key as? String
+                            if (targetPackage != lastDropTargetPackage) {
+                                if (targetPackage != null) {
+                                    onMoveTile(tile.packageName, targetPackage)
+                                }
+                                lastDropTargetPackage = targetPackage
                             }
+                        } else {
+                            dragOffset += amount
                         }
+                    },
+                    onDragEnd = {
                         draggedPackage = null
                         dragOffset = Offset.Zero
+                        dragLastLayoutOffset = null
+                        lastDropTargetPackage = null
                     },
                     onEnterEditMode = {
                         selectedPackage = tile.packageName
