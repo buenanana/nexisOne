@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
         return runCatching {
             val saved = JSONArray(savedTiles)
             val installedPackages = apps.map { it.packageName }.toSet()
-            buildList {
+            buildList<PinnedTile> {
                 for (index in 0 until saved.length()) {
                     val item = saved.optJSONObject(index) ?: continue
                     val packageName = item.optString("package")
