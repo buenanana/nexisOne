@@ -7,11 +7,13 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,6 +45,9 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.NorthWest
+import androidx.compose.material.icons.filled.SouthEast
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -210,9 +216,15 @@ private fun LauncherShell(
         pinnedTiles.removeAll { it.packageName == tile.packageName }
     }
 
-    fun resizeTile(tile: PinnedTile, size: TileSize) {
+    fun resizeTile(tile: PinnedTile) {
         val index = pinnedTiles.indexOfFirst { it.packageName == tile.packageName }
-        if (index >= 0) pinnedTiles[index] = pinnedTiles[index].copy(size = size)
+        if (index < 0) return
+        val nextSize = when (pinnedTiles[index].size) {
+            TileSize.SMALL -> TileSize.MEDIUM
+            TileSize.MEDIUM -> TileSize.WIDE
+            TileSize.WIDE -> TileSize.SMALL
+        }
+        pinnedTiles[index] = pinnedTiles[index].copy(size = nextSize)
     }
 
     fun moveTile(fromPackage: String, targetPackage: String) {
@@ -283,168 +295,171 @@ private fun StartScreen(
     appsByPackage: Map<String, LauncherApp>,
     onLaunchApp: (LauncherApp) -> Unit,
     onUnpinTile: (PinnedTile) -> Unit,
-    onResizeTile: (PinnedTile, TileSize) -> Unit,
+    onResizeTile: (PinnedTile) -> Unit,
     onMoveTile: (String, String) -> Unit
 ) {
-    var selectedTile by remember { mutableStateOf<PinnedTile?>(null) }
-    var reorderMode by remember { mutableStateOf(false) }
+    var isEditing by remember { mutableStateOf(false) }
     var draggedPackage by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     val gridState = rememberLazyGridState()
 
-    LazyVerticalGrid(
-        state = gridState,
-        columns = GridCells.Fixed(4),
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 18.dp),
-        contentPadding = PaddingValues(top = 28.dp, bottom = 52.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        item(span = { GridItemSpan(4) }) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "START",
-                        color = Color.White,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Light,
-                        letterSpacing = 1.sp
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    TextButton(onClick = {
-                        reorderMode = !reorderMode
-                        draggedPackage = null
-                        dragOffset = Offset.Zero
-                    }) {
-                        Text(if (reorderMode) "DONE" else "EDIT", color = MetroAccent)
+    BackHandler(enabled = isEditing) {
+        isEditing = false
+        draggedPackage = null
+        dragOffset = Offset.Zero
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Fixed(4),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 18.dp),
+            contentPadding = PaddingValues(top = 34.dp, bottom = 52.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            item(span = { GridItemSpan(4) }) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (isEditing) 38.dp else 0.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    if (isEditing) {
+                        TextButton(
+                            onClick = {
+                                isEditing = false
+                                draggedPackage = null
+                                dragOffset = Offset.Zero
+                            }
+                        ) {
+                            Text("DONE", color = MetroAccent, fontSize = 17.sp)
+                        }
                     }
-                }
-                if (reorderMode) {
-                    Text(
-                        text = "Press and hold a tile, then drag it to a new position",
-                        color = SecondaryText,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(bottom = 10.dp)
-                    )
-                } else {
-                    Spacer(modifier = Modifier.height(14.dp))
                 }
             }
-        }
 
-        gridItems(
-            items = pinnedTiles.filter { appsByPackage.containsKey(it.packageName) },
-            key = { it.packageName },
-            span = { tile -> GridItemSpan(tile.size.columns) }
-        ) { tile ->
-            val app = appsByPackage[tile.packageName] ?: return@gridItems
-            AppTile(
-                app = app,
-                tileSize = tile.size,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(if (tile.size == TileSize.WIDE) 2f else 1f),
-                reorderMode = reorderMode,
-                isDragged = draggedPackage == tile.packageName,
-                dragOffset = dragOffset,
-                onDragStart = {
-                    draggedPackage = tile.packageName
-                    dragOffset = Offset.Zero
-                },
-                onDrag = { amount -> dragOffset += amount },
-                onDragEnd = {
-                    val draggedInfo = gridState.layoutInfo.visibleItemsInfo
-                        .firstOrNull { it.key == tile.packageName }
-                    if (draggedInfo != null) {
-                        val centerX = draggedInfo.offset.x + draggedInfo.size.width / 2f + dragOffset.x
-                        val centerY = draggedInfo.offset.y + draggedInfo.size.height / 2f + dragOffset.y
-                        val target = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
-                            info.key is String &&
-                                info.key != tile.packageName &&
-                                pinnedTiles.any { it.packageName == info.key } &&
-                                centerX >= info.offset.x &&
-                                centerX <= info.offset.x + info.size.width &&
-                                centerY >= info.offset.y &&
-                                centerY <= info.offset.y + info.size.height
+            gridItems(
+                items = pinnedTiles.filter { appsByPackage.containsKey(it.packageName) },
+                key = { it.packageName },
+                span = { tile -> GridItemSpan(tile.size.columns) }
+            ) { tile ->
+                val app = appsByPackage[tile.packageName] ?: return@gridItems
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(if (tile.size == TileSize.WIDE) 2f else 1f)
+                ) {
+                    AppTile(
+                        app = app,
+                        tileSize = tile.size,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                translationX = if (draggedPackage == tile.packageName) dragOffset.x else 0f
+                                translationY = if (draggedPackage == tile.packageName) dragOffset.y else 0f
+                                alpha = if (draggedPackage == tile.packageName) 0.82f else 1f
+                            },
+                        isEditing = isEditing,
+                        onDragStart = {
+                            draggedPackage = tile.packageName
+                            dragOffset = Offset.Zero
+                        },
+                        onDrag = { amount -> dragOffset += amount },
+                        onDragEnd = {
+                            val draggedInfo = gridState.layoutInfo.visibleItemsInfo
+                                .firstOrNull { it.key == tile.packageName }
+                            if (draggedInfo != null) {
+                                val centerX = draggedInfo.offset.x + draggedInfo.size.width / 2f + dragOffset.x
+                                val centerY = draggedInfo.offset.y + draggedInfo.size.height / 2f + dragOffset.y
+                                val target = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+                                    info.key is String &&
+                                        info.key != tile.packageName &&
+                                        pinnedTiles.any { it.packageName == info.key } &&
+                                        centerX >= info.offset.x &&
+                                        centerX <= info.offset.x + info.size.width &&
+                                        centerY >= info.offset.y &&
+                                        centerY <= info.offset.y + info.size.height
+                                }
+                                (target?.key as? String)?.let { targetPackage ->
+                                    onMoveTile(tile.packageName, targetPackage)
+                                }
+                            }
+                            draggedPackage = null
+                            dragOffset = Offset.Zero
+                        },
+                        onEnterEditMode = { isEditing = true },
+                        onClick = { onLaunchApp(app) }
+                    )
+
+                    if (isEditing) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 12.dp, y = (-12).dp)
+                                .size(34.dp)
+                                .background(Color.White, CircleShape)
+                                .clickable { onUnpinTile(tile) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Unpin ${app.label}",
+                                tint = Color.Black,
+                                modifier = Modifier.size(23.dp)
+                            )
                         }
-                        (target?.key as? String)?.let { targetPackage ->
-                            onMoveTile(tile.packageName, targetPackage)
+
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .offset(x = 12.dp, y = 12.dp)
+                                .size(34.dp)
+                                .background(Color.White, CircleShape)
+                                .clickable { onResizeTile(tile) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (tile.size == TileSize.WIDE) {
+                                    Icons.Filled.NorthWest
+                                } else {
+                                    Icons.Filled.SouthEast
+                                },
+                                contentDescription = when (tile.size) {
+                                    TileSize.WIDE -> "Resize ${app.label} to small"
+                                    else -> "Resize ${app.label} larger"
+                                },
+                                tint = Color.Black,
+                                modifier = Modifier.size(23.dp)
+                            )
                         }
                     }
-                    draggedPackage = null
-                    dragOffset = Offset.Zero
-                },
-                onClick = { onLaunchApp(app) },
-                onLongClick = { selectedTile = tile }
-            )
-        }
+                }
+            }
 
-        if (pinnedTiles.isEmpty()) {
+            if (pinnedTiles.isEmpty()) {
+                item(span = { GridItemSpan(4) }) {
+                    Text(
+                        text = "Your Start screen is empty. Open the App list and press and hold an app to pin it here.",
+                        color = SecondaryText,
+                        fontSize = 15.sp
+                    )
+                }
+            }
+
             item(span = { GridItemSpan(4) }) {
                 Text(
-                    text = "Your Start screen is empty. Open the App list and press and hold an app to pin it here.",
+                    text = "Swipe to see all apps",
                     color = SecondaryText,
-                    fontSize = 15.sp
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 8.dp)
                 )
             }
         }
-
-        item(span = { GridItemSpan(4) }) {
-            Text(
-                text = "Swipe to see all apps",
-                color = SecondaryText,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
-    }
-
-    selectedTile?.let { tile ->
-        val app = appsByPackage[tile.packageName]
-        AlertDialog(
-            onDismissRequest = { selectedTile = null },
-            title = { Text(app?.label ?: "Tile options") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Resize tile")
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TileSize.entries.forEach { size ->
-                            TextButton(
-                                onClick = {
-                                    onResizeTile(tile, size)
-                                    selectedTile = null
-                                }
-                            ) {
-                                Text(
-                                    text = size.name.lowercase()
-                                        .replaceFirstChar { it.uppercase() }
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onUnpinTile(tile)
-                        selectedTile = null
-                    }
-                ) {
-                    Text("Unpin from Start")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { selectedTile = null }) {
-                    Text("Done")
-                }
-            }
-        )
     }
 }
-
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -452,14 +467,12 @@ private fun AppTile(
     app: LauncherApp,
     tileSize: TileSize,
     modifier: Modifier = Modifier,
-    reorderMode: Boolean = false,
-    isDragged: Boolean = false,
-    dragOffset: Offset = Offset.Zero,
+    isEditing: Boolean = false,
     onDragStart: (Offset) -> Unit = {},
     onDrag: (Offset) -> Unit = {},
     onDragEnd: () -> Unit = {},
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onEnterEditMode: () -> Unit,
+    onClick: () -> Unit
 ) {
     val iconBitmap = remember(app.packageName) {
         app.icon.toBitmap(width = 96, height = 96).asImageBitmap()
@@ -468,14 +481,9 @@ private fun AppTile(
 
     Column(
         modifier = modifier
-            .graphicsLayer {
-                translationX = if (isDragged) dragOffset.x else 0f
-                translationY = if (isDragged) dragOffset.y else 0f
-                alpha = if (isDragged) 0.82f else 1f
-            }
             .background(MetroAccent)
             .then(
-                if (reorderMode) {
+                if (isEditing) {
                     Modifier.pointerInput(app.packageName) {
                         detectDragGesturesAfterLongPress(
                             onDragStart = onDragStart,
@@ -490,7 +498,7 @@ private fun AppTile(
                 } else {
                     Modifier.combinedClickable(
                         onClick = onClick,
-                        onLongClick = onLongClick
+                        onLongClick = onEnterEditMode
                     )
                 }
             )
