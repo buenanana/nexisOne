@@ -367,17 +367,40 @@ private fun StartScreen(
                         val draggedInfo = gridState.layoutInfo.visibleItemsInfo
                             .firstOrNull { it.key == tile.packageName }
                         if (draggedInfo != null) {
-                            val centerX = draggedInfo.offset.x + draggedInfo.size.width / 2f + dragOffset.x
-                            val centerY = draggedInfo.offset.y + draggedInfo.size.height / 2f + dragOffset.y
-                            val target = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
-                                info.key is String &&
-                                    info.key != tile.packageName &&
-                                    pinnedTiles.any { it.packageName == info.key } &&
-                                    centerX >= info.offset.x &&
-                                    centerX <= info.offset.x + info.size.width &&
-                                    centerY >= info.offset.y &&
-                                    centerY <= info.offset.y + info.size.height
-                            }
+                            val draggedLeft = draggedInfo.offset.x + dragOffset.x
+                            val draggedTop = draggedInfo.offset.y + dragOffset.y
+                            val draggedRight = draggedLeft + draggedInfo.size.width
+                            val draggedBottom = draggedTop + draggedInfo.size.height
+                            val draggedArea = draggedInfo.size.width.toFloat() * draggedInfo.size.height
+
+                            val target = gridState.layoutInfo.visibleItemsInfo
+                                .asSequence()
+                                .filter { info ->
+                                    info.key is String &&
+                                        info.key != tile.packageName &&
+                                        pinnedTiles.any { it.packageName == info.key }
+                                }
+                                .mapNotNull { info ->
+                                    val overlapWidth = (
+                                        minOf(draggedRight, info.offset.x + info.size.width) -
+                                            maxOf(draggedLeft, info.offset.x)
+                                        ).coerceAtLeast(0)
+                                    val overlapHeight = (
+                                        minOf(draggedBottom, info.offset.y + info.size.height) -
+                                            maxOf(draggedTop, info.offset.y)
+                                        ).coerceAtLeast(0)
+                                    val overlapArea = overlapWidth.toFloat() * overlapHeight
+                                    val targetArea = info.size.width.toFloat() * info.size.height
+                                    val smallerArea = minOf(draggedArea, targetArea)
+                                    if (smallerArea > 0f && overlapArea >= smallerArea * 0.15f) {
+                                        info to overlapArea
+                                    } else {
+                                        null
+                                    }
+                                }
+                                .maxByOrNull { it.second }
+                                ?.first
+
                             (target?.key as? String)?.let { targetPackage ->
                                 onMoveTile(tile.packageName, targetPackage)
                             }
