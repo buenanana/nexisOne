@@ -31,7 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -266,56 +266,47 @@ private fun StartScreen(
 ) {
     var selectedTile by remember { mutableStateOf<PinnedTile?>(null) }
 
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(4),
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 18.dp),
         contentPadding = PaddingValues(top = 28.dp, bottom = 52.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        item {
-            Text(
-                text = "START",
-                color = Color.White,
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Light,
-                letterSpacing = 1.sp
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-        }
-
-        item {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightInForTiles(pinnedTiles, appsByPackage),
-                contentPadding = PaddingValues(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                userScrollEnabled = false
-            ) {
-                items(
-                    items = pinnedTiles.filter { appsByPackage.containsKey(it.packageName) },
-                    key = { it.packageName },
-                    span = { tile -> GridItemSpan(tile.size.columns) }
-                ) { tile ->
-                    val app = appsByPackage[tile.packageName] ?: return@items
-                    AppTile(
-                        app = app,
-                        tileSize = tile.size,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(if (tile.size == TileSize.WIDE) 2f else 1f),
-                        onClick = { onLaunchApp(app) },
-                        onLongClick = { selectedTile = tile }
-                    )
-                }
+        item(span = { GridItemSpan(4) }) {
+            Column {
+                Text(
+                    text = "START",
+                    color = Color.White,
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = 1.sp
+                )
+                Spacer(modifier = Modifier.height(14.dp))
             }
         }
 
+        gridItems(
+            items = pinnedTiles.filter { appsByPackage.containsKey(it.packageName) },
+            key = { it.packageName },
+            span = { tile -> GridItemSpan(tile.size.columns) }
+        ) { tile ->
+            val app = appsByPackage[tile.packageName] ?: return@gridItems
+            AppTile(
+                app = app,
+                tileSize = tile.size,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(if (tile.size == TileSize.WIDE) 2f else 1f),
+                onClick = { onLaunchApp(app) },
+                onLongClick = { selectedTile = tile }
+            )
+        }
+
         if (pinnedTiles.isEmpty()) {
-            item {
+            item(span = { GridItemSpan(4) }) {
                 Text(
                     text = "Your Start screen is empty. Open the App list and press and hold an app to pin it here.",
                     color = SecondaryText,
@@ -324,7 +315,7 @@ private fun StartScreen(
             }
         }
 
-        item {
+        item(span = { GridItemSpan(4) }) {
             Text(
                 text = "Swipe to see all apps",
                 color = SecondaryText,
@@ -378,20 +369,6 @@ private fun StartScreen(
     }
 }
 
-private fun Modifier.heightInForTiles(
-    tiles: List<PinnedTile>,
-    appsByPackage: Map<String, LauncherApp>
-): Modifier {
-    val visibleTiles = tiles.filter { appsByPackage.containsKey(it.packageName) }
-    val estimatedRows = visibleTiles.sumOf { tile ->
-        when (tile.size) {
-            TileSize.SMALL -> 1
-            TileSize.MEDIUM -> 2
-            TileSize.WIDE -> 2
-        }
-    }.coerceAtLeast(1)
-    return this.height((estimatedRows * 72).dp)
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -478,7 +455,6 @@ private fun AppListScreen(
                 items(letterApps, key = { it.packageName }) { app ->
                     AppListItem(
                         app = app,
-                        isPinned = app.packageName in pinnedPackages,
                         onClick = { onLaunchApp(app) },
                         onLongClick = { selectedApp = app }
                     )
@@ -522,7 +498,6 @@ private fun AppListScreen(
 @Composable
 private fun AppListItem(
     app: LauncherApp,
-    isPinned: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -548,7 +523,7 @@ private fun AppListItem(
         )
         Spacer(modifier = Modifier.width(18.dp))
         Text(
-            text = app.label + if (isPinned) "  •" else "",
+            text = app.label,
             color = Color.White,
             fontSize = 17.sp,
             maxLines = 1,
