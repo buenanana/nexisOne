@@ -16,7 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -186,6 +186,7 @@ private fun LauncherShell(
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
     var horizontalDrag by remember { mutableFloatStateOf(0f) }
+    var isTileEditing by remember { mutableStateOf(false) }
     val pinnedTiles = remember {
         mutableStateListOf<PinnedTile>().apply { addAll(initialPinnedTiles) }
     }
@@ -238,17 +239,23 @@ private fun LauncherShell(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(currentPage) {
-                detectHorizontalDragGestures(
-                    onHorizontalDrag = { _, amount -> horizontalDrag += amount },
-                    onDragEnd = {
-                        if (horizontalDrag < -72f) currentPage = 1
-                        if (horizontalDrag > 72f) currentPage = 0
-                        horizontalDrag = 0f
-                    },
-                    onDragCancel = { horizontalDrag = 0f }
-                )
-            }
+            .then(
+                if (!isTileEditing) {
+                    Modifier.pointerInput(currentPage) {
+                        detectHorizontalDragGestures(
+                            onHorizontalDrag = { _, amount -> horizontalDrag += amount },
+                            onDragEnd = {
+                                if (horizontalDrag < -72f) currentPage = 1
+                                if (horizontalDrag > 72f) currentPage = 0
+                                horizontalDrag = 0f
+                            },
+                            onDragCancel = { horizontalDrag = 0f }
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
     ) {
         if (currentPage == 0) {
             StartScreen(
@@ -257,7 +264,8 @@ private fun LauncherShell(
                 onLaunchApp = onLaunchApp,
                 onUnpinTile = ::unpinTile,
                 onResizeTile = ::resizeTile,
-                onMoveTile = ::moveTile
+                onMoveTile = ::moveTile,
+                onEditingChanged = { isTileEditing = it }
             )
         } else {
             AppListScreen(
@@ -296,7 +304,8 @@ private fun StartScreen(
     onLaunchApp: (LauncherApp) -> Unit,
     onUnpinTile: (PinnedTile) -> Unit,
     onResizeTile: (PinnedTile) -> Unit,
-    onMoveTile: (String, String) -> Unit
+    onMoveTile: (String, String) -> Unit,
+    onEditingChanged: (Boolean) -> Unit
 ) {
     var selectedPackage by remember { mutableStateOf<String?>(null) }
     var draggedPackage by remember { mutableStateOf<String?>(null) }
@@ -308,6 +317,7 @@ private fun StartScreen(
         selectedPackage = null
         draggedPackage = null
         dragOffset = Offset.Zero
+        onEditingChanged(false)
     }
 
     BackHandler(enabled = isEditing, onBack = ::exitEditing)
@@ -374,7 +384,10 @@ private fun StartScreen(
                         draggedPackage = null
                         dragOffset = Offset.Zero
                     },
-                    onEnterEditMode = { selectedPackage = tile.packageName },
+                    onEnterEditMode = {
+                        selectedPackage = tile.packageName
+                        onEditingChanged(true)
+                    },
                     onExitEditMode = ::exitEditing,
                     onClick = { onLaunchApp(app) }
                 )
@@ -474,7 +487,7 @@ private fun AppTile(
             .then(
                 if (isSelected) {
                     Modifier.pointerInput(app.packageName) {
-                        detectDragGesturesAfterLongPress(
+                        detectDragGestures(
                             onDragStart = onDragStart,
                             onDrag = { change, amount ->
                                 change.consume()
