@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.launch
 
 private val StartBackground = Color(0xFF101010)
 private val MetroAccent = Color(0xFF00ABA9)
@@ -418,11 +421,24 @@ private fun AppListScreen(
     onPinApp: (LauncherApp) -> Unit
 ) {
     var selectedApp by remember { mutableStateOf<LauncherApp?>(null) }
+    var showLetterPicker by remember { mutableStateOf(false) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
     val groupedApps = remember(apps) {
         apps.groupBy { app ->
             app.label.firstOrNull()?.uppercaseChar()?.toString() ?: "#"
         }.toSortedMap()
     }
+    val sectionIndices = remember(groupedApps) {
+        buildMap {
+            var index = 0
+            groupedApps.forEach { (letter, letterApps) ->
+                put(letter, index)
+                index += 1 + letterApps.size
+            }
+        }
+    }
+    val alphabet = ('A'..'Z').map { it.toString() } + "#"
 
     Column(
         modifier = Modifier
@@ -438,8 +454,10 @@ private fun AppListScreen(
             modifier = Modifier.padding(top = 28.dp, bottom = 12.dp)
         )
 
+        Box(modifier = Modifier.weight(1f)) {
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 56.dp)
         ) {
             groupedApps.forEach { (letter, letterApps) ->
@@ -449,7 +467,9 @@ private fun AppListScreen(
                         color = MetroAccent,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Light,
-                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
+                        modifier = Modifier
+                            .padding(top = 12.dp, bottom = 4.dp)
+                            .clickable { showLetterPicker = true }
                     )
                 }
                 items(letterApps, key = { it.packageName }) { app ->
@@ -460,6 +480,58 @@ private fun AppListScreen(
                     )
                 }
             }
+        }
+        if (showLetterPicker) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.92f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    alphabet.chunked(4).forEach { rowLetters ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            rowLetters.forEach { letter ->
+                                val available = letter in sectionIndices
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .background(
+                                            if (available) MetroAccent.copy(alpha = 0.18f)
+                                            else Color.White.copy(alpha = 0.035f)
+                                        )
+                                        .clickable(enabled = available) {
+                                            showLetterPicker = false
+                                            sectionIndices[letter]?.let { target ->
+                                                coroutineScope.launch {
+                                                    listState.animateScrollToItem(target)
+                                                }
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = letter,
+                                        color = if (available) MetroAccent else SecondaryText.copy(alpha = 0.35f),
+                                        fontSize = 25.sp,
+                                        fontWeight = FontWeight.Light
+                                    )
+                                }
+                            }
+                            repeat(4 - rowLetters.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
         }
     }
 
