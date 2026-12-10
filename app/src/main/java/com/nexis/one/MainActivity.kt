@@ -355,11 +355,8 @@ private fun StartScreen(
     var lastDropTargetPackage by remember { mutableStateOf<String?>(null) }
     val gridState = rememberLazyGridState()
     val isEditing = selectedPackage != null
-    val visibleTiles = remember(pinnedTiles, appsByPackage) {
-        pinnedTiles.filter { appsByPackage.containsKey(it.packageName) }
-    }
-    val tileRows = remember(visibleTiles) {
-        buildMap {
+    val visibleTiles = pinnedTiles.filter { appsByPackage.containsKey(it.packageName) }
+    val tileRows = buildMap {
             var row = 0
             var usedColumns = 0
             visibleTiles.forEach { tile ->
@@ -375,7 +372,6 @@ private fun StartScreen(
                 }
             }
         }
-    }
     val lastTileRow = tileRows.values.maxOrNull() ?: 0
     var launchAnimationKey by remember { mutableIntStateOf(0) }
     var isLaunchingApp by remember { mutableStateOf(false) }
