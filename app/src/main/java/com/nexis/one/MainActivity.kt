@@ -575,12 +575,15 @@ private fun AppTile(
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
-    val entranceRotation = remember(app.packageName) { Animatable(-12f) }
+    val entranceRotation = remember(app.packageName) { Animatable(24f) }
+    val entranceAlpha = remember(app.packageName) { Animatable(0f) }
     LaunchedEffect(entranceKey, app.packageName) {
-        entranceRotation.snapTo(-12f)
+        entranceRotation.snapTo(24f)
+        entranceAlpha.snapTo(0f)
         val stagger = app.packageName.hashCode().toLong().absoluteValue % 320L
         delay(stagger)
-        entranceRotation.animateTo(0f, animationSpec = tween(420))
+        launch { entranceAlpha.animateTo(1f, animationSpec = tween(460)) }
+        entranceRotation.animateTo(0f, animationSpec = tween(460))
     }
     val selectionScale by animateFloatAsState(
         targetValue = if (isSelected) 1.035f else 1f,
@@ -615,6 +618,7 @@ private fun AppTile(
                 scaleX = selectionScale
                 scaleY = selectionScale
                 rotationY = entranceRotation.value
+                alpha = entranceAlpha.value
                 cameraDistance = 24f * density
             }
             .background(MetroAccent)
