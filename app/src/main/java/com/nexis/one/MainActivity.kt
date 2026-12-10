@@ -208,6 +208,9 @@ private fun LauncherShell(
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
     var startScreenEntrance by remember { mutableIntStateOf(0) }
+    LaunchedEffect(activityResumeCount) {
+        currentPage = 0
+    }
     LaunchedEffect(currentPage, activityResumeCount) {
         if (currentPage == 0) startScreenEntrance++
     }
@@ -262,6 +265,10 @@ private fun LauncherShell(
         pinnedTiles.add(targetIndex.coerceIn(0, pinnedTiles.size), moved)
     }
 
+    BackHandler(enabled = currentPage == 1) {
+        currentPage = 0
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -300,6 +307,7 @@ private fun LauncherShell(
                     pinnedTiles = pinnedTiles,
                     appsByPackage = appByPackage,
                     entranceKey = startScreenEntrance,
+                    resetKey = activityResumeCount,
                     onLaunchApp = onLaunchApp,
                     onUnpinTile = ::unpinTile,
                     onResizeTile = ::resizeTile,
@@ -310,6 +318,7 @@ private fun LauncherShell(
                 AppListScreen(
                     apps = apps,
                     pinnedPackages = pinnedTiles.map { it.packageName }.toSet(),
+                    resetKey = activityResumeCount,
                     onLaunchApp = onLaunchApp,
                     onPinApp = ::pinApp
                 )
@@ -342,6 +351,7 @@ private fun StartScreen(
     pinnedTiles: List<PinnedTile>,
     appsByPackage: Map<String, LauncherApp>,
     entranceKey: Int,
+    resetKey: Int,
     onLaunchApp: (LauncherApp) -> Unit,
     onUnpinTile: (PinnedTile) -> Unit,
     onResizeTile: (PinnedTile) -> Unit,
@@ -428,6 +438,7 @@ private fun StartScreen(
                     tileSize = tile.size,
                     entranceKey = entranceKey,
                     exitAnimationKey = launchAnimationKey,
+                    resetKey = resetKey,
                     exitStaggerMs = (tileRows[tile.packageName] ?: 0) * 65L,
                     modifier = Modifier
                         .fillMaxSize()
@@ -594,6 +605,7 @@ private fun AppTile(
     tileSize: TileSize,
     entranceKey: Int,
     exitAnimationKey: Int = 0,
+    resetKey: Int = 0,
     exitStaggerMs: Long = 0L,
     modifier: Modifier = Modifier,
     isEditing: Boolean = false,
@@ -615,6 +627,9 @@ private fun AppTile(
     val entranceRotation = remember(app.packageName) { Animatable(24f) }
     val entranceAlpha = remember(app.packageName) { Animatable(0f) }
     val launchRotation = remember(app.packageName) { Animatable(0f) }
+    LaunchedEffect(resetKey) {
+        launchRotation.snapTo(0f)
+    }
     LaunchedEffect(exitAnimationKey) {
         if (exitAnimationKey > 0) {
             launchRotation.snapTo(0f)
@@ -750,6 +765,7 @@ private fun AppTile(
 private fun AppListScreen(
     apps: List<LauncherApp>,
     pinnedPackages: Set<String>,
+    resetKey: Int,
     onLaunchApp: (LauncherApp) -> Unit,
     onPinApp: (LauncherApp) -> Unit
 ) {
@@ -863,6 +879,7 @@ private fun AppListScreen(
                     AppListItem(
                         app = app,
                         exitAnimationKey = launchAnimationKey,
+                        resetKey = resetKey,
                         exitStaggerMs = (filteredApps.indexOf(app).coerceAtMost(8)) * 35L,
                         onClick = { launchWithTransition(app) },
                         onLongClick = { selectedApp = app }
@@ -960,6 +977,7 @@ private fun AppListScreen(
 private fun AppListItem(
     app: LauncherApp,
     exitAnimationKey: Int = 0,
+    resetKey: Int = 0,
     exitStaggerMs: Long = 0L,
     onClick: () -> Unit,
     onLongClick: () -> Unit
@@ -969,6 +987,9 @@ private fun AppListItem(
     }
 
     val launchRotation = remember(app.packageName) { Animatable(0f) }
+    LaunchedEffect(resetKey) {
+        launchRotation.snapTo(0f)
+    }
     LaunchedEffect(exitAnimationKey) {
         if (exitAnimationKey > 0) {
             launchRotation.snapTo(0f)
