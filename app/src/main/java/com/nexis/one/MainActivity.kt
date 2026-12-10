@@ -14,6 +14,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
@@ -392,7 +393,7 @@ private fun StartScreen(
         isLaunchingApp = true
         launchAnimationKey++
         launchScope.launch {
-            delay(lastTileRow * 65L + 440L)
+            delay(lastTileRow * 65L + 560L)
             onLaunchApp(app)
             isLaunchingApp = false
         }
@@ -627,14 +628,18 @@ private fun AppTile(
     val entranceRotation = remember(app.packageName) { Animatable(24f) }
     val entranceAlpha = remember(app.packageName) { Animatable(0f) }
     val launchRotation = remember(app.packageName) { Animatable(0f) }
+    val launchAlpha = remember(app.packageName) { Animatable(1f) }
     LaunchedEffect(resetKey) {
         launchRotation.snapTo(0f)
+        launchAlpha.snapTo(1f)
     }
     LaunchedEffect(exitAnimationKey) {
         if (exitAnimationKey > 0) {
             launchRotation.snapTo(0f)
+            launchAlpha.snapTo(1f)
             delay(exitStaggerMs)
-            launchRotation.animateTo(-78f, animationSpec = tween(380))
+            launch { launchAlpha.animateTo(0f, animationSpec = tween(520, easing = FastOutLinearInEasing)) }
+            launchRotation.animateTo(-78f, animationSpec = tween(520, easing = FastOutLinearInEasing))
         }
     }
     LaunchedEffect(entranceKey, app.packageName) {
@@ -679,7 +684,7 @@ private fun AppTile(
                 scaleY = selectionScale
                 rotationY = entranceRotation.value + launchRotation.value
                 transformOrigin = TransformOrigin(0f, 0.5f)
-                alpha = entranceAlpha.value
+                alpha = entranceAlpha.value * launchAlpha.value
                 cameraDistance = 24f * density
             }
             .background(MetroAccent)
@@ -778,7 +783,7 @@ private fun AppListScreen(
         isLaunchingApp = true
         launchAnimationKey++
         launchScope.launch {
-            delay(720L)
+            delay(900L)
             onLaunchApp(app)
             isLaunchingApp = false
         }
@@ -987,14 +992,18 @@ private fun AppListItem(
     }
 
     val launchRotation = remember(app.packageName) { Animatable(0f) }
+    val launchAlpha = remember(app.packageName) { Animatable(1f) }
     LaunchedEffect(resetKey) {
         launchRotation.snapTo(0f)
+        launchAlpha.snapTo(1f)
     }
     LaunchedEffect(exitAnimationKey) {
         if (exitAnimationKey > 0) {
             launchRotation.snapTo(0f)
+            launchAlpha.snapTo(1f)
             delay(exitStaggerMs)
-            launchRotation.animateTo(-78f, animationSpec = tween(380))
+            launch { launchAlpha.animateTo(0f, animationSpec = tween(520, easing = FastOutLinearInEasing)) }
+            launchRotation.animateTo(-78f, animationSpec = tween(520, easing = FastOutLinearInEasing))
         }
     }
 
@@ -1004,6 +1013,7 @@ private fun AppListItem(
             .height(58.dp)
             .graphicsLayer {
                 rotationY = launchRotation.value
+                alpha = launchAlpha.value
                 transformOrigin = TransformOrigin(0f, 0.5f)
                 cameraDistance = 24f * density
             }
