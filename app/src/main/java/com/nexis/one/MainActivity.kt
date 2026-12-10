@@ -15,6 +15,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
@@ -79,6 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -212,7 +214,7 @@ private fun LauncherShell(
     LaunchedEffect(activityResumeCount) {
         currentPage = 0
     }
-    LaunchedEffect(currentPage, activityResumeCount) {
+    LaunchedEffect(currentPage) {
         if (currentPage == 0) startScreenEntrance++
     }
     var horizontalDrag by remember { mutableFloatStateOf(0f) }
@@ -385,15 +387,17 @@ private fun StartScreen(
         }
     val lastTileRow = tileRows.values.maxOrNull() ?: 0
     var launchAnimationKey by remember { mutableIntStateOf(0) }
+    var launchTargetPackage by remember { mutableStateOf<String?>(null) }
     var isLaunchingApp by remember { mutableStateOf(false) }
     val launchScope = rememberCoroutineScope()
 
     fun launchWithTransition(app: LauncherApp) {
         if (isLaunchingApp) return
         isLaunchingApp = true
+        launchTargetPackage = app.packageName
         launchAnimationKey++
         launchScope.launch {
-            delay(lastTileRow * 65L + 480L)
+            delay(lastTileRow * 65L + 620L)
             onLaunchApp(app)
             isLaunchingApp = false
         }
@@ -440,7 +444,11 @@ private fun StartScreen(
                     entranceKey = entranceKey,
                     exitAnimationKey = launchAnimationKey,
                     resetKey = resetKey,
-                    exitStaggerMs = (tileRows[tile.packageName] ?: 0) * 65L,
+                    exitStaggerMs = if (tile.packageName == launchTargetPackage) {
+                        lastTileRow * 65L + 180L
+                    } else {
+                        (lastTileRow - (tileRows[tile.packageName] ?: 0)).coerceAtLeast(0) * 65L
+                    },
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
@@ -630,19 +638,32 @@ private fun AppTile(
     val launchRotation = remember(app.packageName) { Animatable(0f) }
     val launchAlpha = remember(app.packageName) { Animatable(1f) }
     val launchScale = remember(app.packageName) { Animatable(1f) }
+    val launchTranslationY = remember(app.packageName) { Animatable(0f) }
+    val exitDistancePx = with(LocalDensity.current) { 64.dp.toPx() }
     LaunchedEffect(resetKey) {
-        launchRotation.snapTo(0f)
-        launchAlpha.snapTo(1f)
-        launchScale.snapTo(1f)
+        if (exitAnimationKey > 0) {
+            delay(exitStaggerMs)
+            launch { launchAlpha.animateTo(1f, animationSpec = tween(440, easing = LinearOutSlowInEasing)) }
+            launch { launchScale.animateTo(1f, animationSpec = tween(440, easing = LinearOutSlowInEasing)) }
+            launch { launchTranslationY.animateTo(0f, animationSpec = tween(440, easing = LinearOutSlowInEasing)) }
+            launchRotation.animateTo(0f, animationSpec = tween(440, easing = LinearOutSlowInEasing))
+        } else {
+            launchRotation.snapTo(0f)
+            launchAlpha.snapTo(1f)
+            launchScale.snapTo(1f)
+            launchTranslationY.snapTo(0f)
+        }
     }
     LaunchedEffect(exitAnimationKey) {
         if (exitAnimationKey > 0) {
             launchRotation.snapTo(0f)
             launchAlpha.snapTo(1f)
             launchScale.snapTo(1f)
+            launchTranslationY.snapTo(0f)
             delay(exitStaggerMs)
             launch { launchAlpha.animateTo(0f, animationSpec = tween(440, easing = FastOutLinearInEasing)) }
             launch { launchScale.animateTo(1.14f, animationSpec = tween(440, easing = FastOutLinearInEasing)) }
+            launch { launchTranslationY.animateTo(-exitDistancePx, animationSpec = tween(440, easing = FastOutLinearInEasing)) }
             launchRotation.animateTo(-78f, animationSpec = tween(440, easing = FastOutLinearInEasing))
         }
     }
@@ -689,6 +710,7 @@ private fun AppTile(
                 rotationY = entranceRotation.value + launchRotation.value
                 transformOrigin = TransformOrigin(0f, 0.5f)
                 alpha = entranceAlpha.value * launchAlpha.value
+                translationY = launchTranslationY.value
                 cameraDistance = 24f * density
             }
             .background(MetroAccent)
@@ -780,14 +802,16 @@ private fun AppListScreen(
 ) {
     var selectedApp by remember { mutableStateOf<LauncherApp?>(null) }
     var launchAnimationKey by remember { mutableIntStateOf(0) }
+    var launchTargetPackage by remember { mutableStateOf<String?>(null) }
     var isLaunchingApp by remember { mutableStateOf(false) }
     val launchScope = rememberCoroutineScope()
     fun launchWithTransition(app: LauncherApp) {
         if (isLaunchingApp) return
         isLaunchingApp = true
+        launchTargetPackage = app.packageName
         launchAnimationKey++
         launchScope.launch {
-            delay(820L)
+            delay(920L)
             onLaunchApp(app)
             isLaunchingApp = false
         }
@@ -889,7 +913,11 @@ private fun AppListScreen(
                         app = app,
                         exitAnimationKey = launchAnimationKey,
                         resetKey = resetKey,
-                        exitStaggerMs = (filteredApps.indexOf(app).coerceAtMost(8)) * 35L,
+                        exitStaggerMs = if (app.packageName == launchTargetPackage) {
+                            460L
+                        } else {
+                            (8 - filteredApps.indexOf(app).coerceAtMost(8)) * 35L
+                        },
                         onClick = { launchWithTransition(app) },
                         onLongClick = { selectedApp = app }
                     )
@@ -998,19 +1026,32 @@ private fun AppListItem(
     val launchRotation = remember(app.packageName) { Animatable(0f) }
     val launchAlpha = remember(app.packageName) { Animatable(1f) }
     val launchScale = remember(app.packageName) { Animatable(1f) }
+    val launchTranslationY = remember(app.packageName) { Animatable(0f) }
+    val exitDistancePx = with(LocalDensity.current) { 64.dp.toPx() }
     LaunchedEffect(resetKey) {
-        launchRotation.snapTo(0f)
-        launchAlpha.snapTo(1f)
-        launchScale.snapTo(1f)
+        if (exitAnimationKey > 0) {
+            delay(exitStaggerMs)
+            launch { launchAlpha.animateTo(1f, animationSpec = tween(440, easing = LinearOutSlowInEasing)) }
+            launch { launchScale.animateTo(1f, animationSpec = tween(440, easing = LinearOutSlowInEasing)) }
+            launch { launchTranslationY.animateTo(0f, animationSpec = tween(440, easing = LinearOutSlowInEasing)) }
+            launchRotation.animateTo(0f, animationSpec = tween(440, easing = LinearOutSlowInEasing))
+        } else {
+            launchRotation.snapTo(0f)
+            launchAlpha.snapTo(1f)
+            launchScale.snapTo(1f)
+            launchTranslationY.snapTo(0f)
+        }
     }
     LaunchedEffect(exitAnimationKey) {
         if (exitAnimationKey > 0) {
             launchRotation.snapTo(0f)
             launchAlpha.snapTo(1f)
             launchScale.snapTo(1f)
+            launchTranslationY.snapTo(0f)
             delay(exitStaggerMs)
             launch { launchAlpha.animateTo(0f, animationSpec = tween(440, easing = FastOutLinearInEasing)) }
             launch { launchScale.animateTo(1.14f, animationSpec = tween(440, easing = FastOutLinearInEasing)) }
+            launch { launchTranslationY.animateTo(-exitDistancePx, animationSpec = tween(440, easing = FastOutLinearInEasing)) }
             launchRotation.animateTo(-78f, animationSpec = tween(440, easing = FastOutLinearInEasing))
         }
     }
@@ -1024,6 +1065,7 @@ private fun AppListItem(
                 scaleX = launchScale.value
                 scaleY = launchScale.value
                 alpha = launchAlpha.value
+                translationY = launchTranslationY.value
                 transformOrigin = TransformOrigin(0f, 0.5f)
                 cameraDistance = 24f * density
             }
