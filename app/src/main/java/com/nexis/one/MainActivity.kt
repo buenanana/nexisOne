@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
@@ -113,6 +114,13 @@ private data class PinnedTile(
 )
 
 class MainActivity : ComponentActivity() {
+    private var resumeCount by mutableIntStateOf(0)
+
+    override fun onResume() {
+        super.onResume()
+        resumeCount++
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -129,6 +137,7 @@ class MainActivity : ComponentActivity() {
                         context = this,
                         apps = launcherApps,
                         initialPinnedTiles = initialPinnedTiles,
+                        activityResumeCount = resumeCount,
                         onLaunchApp = ::launchApp
                     )
                 }
@@ -193,9 +202,14 @@ private fun LauncherShell(
     context: Context,
     apps: List<LauncherApp>,
     initialPinnedTiles: List<PinnedTile>,
+    activityResumeCount: Int,
     onLaunchApp: (LauncherApp) -> Unit
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
+    var startScreenEntrance by remember { mutableIntStateOf(0) }
+    LaunchedEffect(currentPage, activityResumeCount) {
+        if (currentPage == 0) startScreenEntrance++
+    }
     var horizontalDrag by remember { mutableFloatStateOf(0f) }
     var isTileEditing by remember { mutableStateOf(false) }
     val pinnedTiles = remember {
@@ -284,6 +298,7 @@ private fun LauncherShell(
                 StartScreen(
                     pinnedTiles = pinnedTiles,
                     appsByPackage = appByPackage,
+                    entranceKey = startScreenEntrance,
                     onLaunchApp = onLaunchApp,
                     onUnpinTile = ::unpinTile,
                     onResizeTile = ::resizeTile,
@@ -325,6 +340,7 @@ private fun LauncherShell(
 private fun StartScreen(
     pinnedTiles: List<PinnedTile>,
     appsByPackage: Map<String, LauncherApp>,
+    entranceKey: Int,
     onLaunchApp: (LauncherApp) -> Unit,
     onUnpinTile: (PinnedTile) -> Unit,
     onResizeTile: (PinnedTile) -> Unit,
@@ -377,6 +393,7 @@ private fun StartScreen(
                 AppTile(
                     app = app,
                     tileSize = tile.size,
+                    entranceKey = entranceKey,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
@@ -540,6 +557,7 @@ private fun StartScreen(
 private fun AppTile(
     app: LauncherApp,
     tileSize: TileSize,
+    entranceKey: Int,
     modifier: Modifier = Modifier,
     isEditing: Boolean = false,
     isSelected: Boolean = false,
@@ -557,6 +575,13 @@ private fun AppTile(
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val entranceRotation = remember(app.packageName) { Animatable(-12f) }
+    LaunchedEffect(entranceKey, app.packageName) {
+        entranceRotation.snapTo(-12f)
+        val stagger = app.packageName.hashCode().toLong().absoluteValue % 320L
+        delay(stagger)
+        entranceRotation.animateTo(0f, animationSpec = tween(420))
+    }
     val selectionScale by animateFloatAsState(
         targetValue = if (isSelected) 1.035f else 1f,
         animationSpec = tween(180),
@@ -589,6 +614,8 @@ private fun AppTile(
             .graphicsLayer {
                 scaleX = selectionScale
                 scaleY = selectionScale
+                rotationY = entranceRotation.value
+                cameraDistance = 24f * density
             }
             .background(MetroAccent)
             .then(
