@@ -32,6 +32,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,11 +47,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
@@ -70,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
@@ -116,6 +118,58 @@ private data class PinnedTile(
     val packageName: String,
     val size: TileSize = TileSize.MEDIUM
 )
+
+private data class TilePlacement(
+    val tile: PinnedTile,
+    val column: Int,
+    val row: Int
+)
+
+private data class TileBand(
+    val index: Int,
+    val tiles: List<TilePlacement>
+)
+
+private data class TileBounds(
+    val offset: Offset,
+    val size: IntSize
+)
+
+private fun buildTileBands(tiles: List<PinnedTile>): List<TileBand> {
+    val bands = mutableListOf<MutableList<TilePlacement>>()
+    var occupied = Array(2) { BooleanArray(4) }
+    var current = mutableListOf<TilePlacement>()
+    for (tile in tiles) {
+        val width = tile.size.columns
+        val height = if (tile.size == TileSize.SMALL) 1 else 2
+        var position: Pair<Int, Int>? = null
+        for (row in 0..(2 - height)) {
+            for (column in 0..(4 - width)) {
+                val fits = (row until row + height).all { y ->
+                    (column until column + width).all { x -> !occupied[y][x] }
+                }
+                if (fits) {
+                    position = column to row
+                    break
+                }
+            }
+            if (position != null) break
+        }
+        if (position == null) {
+            if (current.isNotEmpty()) bands += current
+            current = mutableListOf()
+            occupied = Array(2) { BooleanArray(4) }
+            position = 0 to 0
+        }
+        val (column, row) = position
+        current += TilePlacement(tile, column, row)
+        for (y in row until row + height) {
+            for (x in column until column + width) occupied[y][x] = true
+        }
+    }
+    if (current.isNotEmpty()) bands += current
+    return bands.mapIndexed { index, placements -> TileBand(index, placements) }
+}
 
 class MainActivity : ComponentActivity() {
     private var resumeCount by mutableIntStateOf(0)
@@ -369,23 +423,18 @@ private fun StartScreen(
     val gridState = rememberLazyGridState()
     val isEditing = selectedPackage != null
     val visibleTiles = pinnedTiles.filter { appsByPackage.containsKey(it.packageName) }
-    val tileRows = buildMap {
-            var row = 0
-            var usedColumns = 0
-            visibleTiles.forEach { tile ->
-                if (usedColumns + tile.size.columns > 4) {
-                    row++
-                    usedColumns = 0
-                }
-                put(tile.packageName, row)
-                usedColumns += tile.size.columns
-                if (usedColumns >= 4) {
-                    row++
-                    usedColumns = 0
-                }
+    val tileBands = remember(visibleTiles) { buildTileBands(visibleTiles) }
+    val tilePlacements = remember(tileBands) {
+        tileBands.flatMap { band ->
+            band.tiles.map { placement ->
+                placement.tile.packageName to (band.index * 2 + placement.row)
             }
-        }
+        }.toMap()
+    }
+    val tileRows = tilePlacements
     val lastTileRow = tileRows.values.maxOrNull() ?: 0
+    val tileBounds = remember { mutableStateMapOf<String, TileBounds>() }
+    val listState = rememberLazyListState()
     var launchAnimationKey by remember { mutableIntStateOf(0) }
     var launchTargetPackage by remember { mutableStateOf<String?>(null) }
     var isLaunchingApp by remember { mutableStateOf(false) }
@@ -414,180 +463,167 @@ private fun StartScreen(
 
     BackHandler(enabled = isEditing, onBack = ::exitEditing)
 
-    LazyVerticalGrid(
-        state = gridState,
-        columns = GridCells.Fixed(4),
+    LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 18.dp)
             .clickable(enabled = isEditing) { exitEditing() },
         contentPadding = PaddingValues(top = 34.dp, bottom = 52.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        gridItems(
-            items = visibleTiles,
-            key = { it.packageName },
-            span = { tile -> GridItemSpan(tile.size.columns) }
-        ) { tile ->
-            val app = appsByPackage[tile.packageName] ?: return@gridItems
-            val isSelected = selectedPackage == tile.packageName
-            Box(
+        items(tileBands, key = { "tile-band-${it.index}" }) { band ->
+            BoxWithConstraints(
                 modifier = Modifier
-                    .animateItem()
                     .fillMaxWidth()
-                    .aspectRatio(if (tile.size == TileSize.WIDE) 2f else 1f)
+                    .height((maxWidth - 18.dp) / 2 + 6.dp)
             ) {
-                AppTile(
-                    app = app,
-                    tileSize = tile.size,
-                    entranceKey = entranceKey,
-                    exitAnimationKey = launchAnimationKey,
-                    resetKey = resetKey,
-                    exitStaggerMs = if (tile.packageName == launchTargetPackage) {
-                        lastTileRow * 65L + 180L
-                    } else {
-                        (lastTileRow - (tileRows[tile.packageName] ?: 0)).coerceAtLeast(0) * 65L
-                    },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            translationX = if (draggedPackage == tile.packageName) dragOffset.x else 0f
-                            translationY = if (draggedPackage == tile.packageName) dragOffset.y else 0f
-                            alpha = if (draggedPackage == tile.packageName) 0.82f else 1f
-                        },
-                    isEditing = isEditing,
-                    isSelected = isSelected,
-                    onDragStart = {
-                        draggedPackage = tile.packageName
-                        dragOffset = Offset.Zero
-                        lastDropTargetPackage = null
-                        dragLastLayoutOffset = gridState.layoutInfo.visibleItemsInfo
-                            .firstOrNull { it.key == tile.packageName }
-                            ?.let { Offset(it.offset.x.toFloat(), it.offset.y.toFloat()) }
-                    },
-                    onDrag = { amount ->
-                        val draggedInfo = gridState.layoutInfo.visibleItemsInfo
-                            .firstOrNull { it.key == tile.packageName }
-                        if (draggedInfo != null) {
-                            val currentLayoutOffset = Offset(
-                                draggedInfo.offset.x.toFloat(),
-                                draggedInfo.offset.y.toFloat()
-                            )
-                            val layoutCorrection = dragLastLayoutOffset
-                                ?.minus(currentLayoutOffset)
-                                ?: Offset.Zero
-                            val nextDragOffset = dragOffset + layoutCorrection + amount
-                            dragOffset = nextDragOffset
-                            dragLastLayoutOffset = currentLayoutOffset
-
-                            val draggedCenter = currentLayoutOffset + nextDragOffset + Offset(
-                                draggedInfo.size.width / 2f,
-                                draggedInfo.size.height / 2f
-                            )
-                            val threshold = maxOf(
-                                draggedInfo.size.width,
-                                draggedInfo.size.height
-                            ) * 0.75f
-                            val thresholdSquared = threshold * threshold
-
-                            val target = gridState.layoutInfo.visibleItemsInfo
-                                .asSequence()
-                                .filter { info ->
-                                    info.key is String &&
-                                        info.key != tile.packageName &&
-                                        pinnedTiles.any { it.packageName == info.key }
+                val cellSize = (maxWidth - 18.dp) / 4
+                Box(modifier = Modifier.fillMaxSize()) {
+                    band.tiles.forEach { placement ->
+                        val tile = placement.tile
+                        val app = appsByPackage[tile.packageName] ?: return@forEach
+                        val isSelected = selectedPackage == tile.packageName
+                        val tileWidth = cellSize * tile.size.columns + 6.dp * (tile.size.columns - 1)
+                        val tileHeight = cellSize * (if (tile.size == TileSize.SMALL) 1 else 2) +
+                            6.dp * (if (tile.size == TileSize.SMALL) 0 else 1)
+                        Box(
+                            modifier = Modifier
+                                .offset(
+                                    x = cellSize * placement.column + 6.dp * placement.column,
+                                    y = cellSize * placement.row + 6.dp * placement.row
+                                )
+                                .width(tileWidth)
+                                .height(tileHeight)
+                                .onGloballyPositioned { coordinates ->
+                                    val position = coordinates.positionInRoot()
+                                    tileBounds[tile.packageName] = TileBounds(
+                                        Offset(position.x, position.y),
+                                        coordinates.size
+                                    )
                                 }
-                                .mapNotNull { info ->
-                                    val targetCenterX = info.offset.x + info.size.width / 2f
-                                    val targetCenterY = info.offset.y + info.size.height / 2f
-                                    val dx = draggedCenter.x - targetCenterX
-                                    val dy = draggedCenter.y - targetCenterY
-                                    val distanceSquared = dx * dx + dy * dy
-                                    if (distanceSquared <= thresholdSquared) {
-                                        info to distanceSquared
+                        ) {
+                            AppTile(
+                                app = app,
+                                tileSize = tile.size,
+                                entranceKey = entranceKey,
+                                exitAnimationKey = launchAnimationKey,
+                                resetKey = resetKey,
+                                exitStaggerMs = if (tile.packageName == launchTargetPackage) {
+                                    lastTileRow * 65L + 180L
+                                } else {
+                                    (lastTileRow - (tileRows[tile.packageName] ?: 0)).coerceAtLeast(0) * 65L
+                                },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        translationX = if (draggedPackage == tile.packageName) dragOffset.x else 0f
+                                        translationY = if (draggedPackage == tile.packageName) dragOffset.y else 0f
+                                        alpha = if (draggedPackage == tile.packageName) 0.82f else 1f
+                                    },
+                                isEditing = isEditing,
+                                isSelected = isSelected,
+                                onDragStart = {
+                                    draggedPackage = tile.packageName
+                                    dragOffset = Offset.Zero
+                                    lastDropTargetPackage = null
+                                    dragLastLayoutOffset = tileBounds[tile.packageName]?.offset
+                                },
+                                onDrag = { amount ->
+                                    val draggedBounds = tileBounds[tile.packageName]
+                                    if (draggedBounds != null) {
+                                        val nextDragOffset = dragOffset + amount
+                                        dragOffset = nextDragOffset
+                                        val draggedCenter = draggedBounds.offset + nextDragOffset + Offset(
+                                            draggedBounds.size.width / 2f,
+                                            draggedBounds.size.height / 2f
+                                        )
+                                        val threshold = maxOf(
+                                            draggedBounds.size.width,
+                                            draggedBounds.size.height
+                                        ) * 0.75f
+                                        val thresholdSquared = threshold * threshold
+                                        val targetPackage = tileBounds.entries
+                                            .asSequence()
+                                            .filter { it.key != tile.packageName && pinnedTiles.any { pin -> pin.packageName == it.key } }
+                                            .mapNotNull { entry ->
+                                                val centerX = entry.value.offset.x + entry.value.size.width / 2f
+                                                val centerY = entry.value.offset.y + entry.value.size.height / 2f
+                                                val dx = draggedCenter.x - centerX
+                                                val dy = draggedCenter.y - centerY
+                                                val distanceSquared = dx * dx + dy * dy
+                                                if (distanceSquared <= thresholdSquared) entry.key to distanceSquared else null
+                                            }
+                                            .minByOrNull { it.second }
+                                            ?.first
+                                        if (targetPackage != lastDropTargetPackage) {
+                                            if (targetPackage != null) onMoveTile(tile.packageName, targetPackage)
+                                            lastDropTargetPackage = targetPackage
+                                        }
                                     } else {
-                                        null
+                                        dragOffset += amount
                                     }
+                                },
+                                onDragEnd = {
+                                    draggedPackage = null
+                                    dragOffset = Offset.Zero
+                                    dragLastLayoutOffset = null
+                                    lastDropTargetPackage = null
+                                },
+                                onEnterEditMode = {
+                                    selectedPackage = tile.packageName
+                                    onEditingChanged(true)
+                                },
+                                onExitEditMode = ::exitEditing,
+                                onClick = { launchWithTransition(app) }
+                            )
+                            if (isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 12.dp, y = (-12).dp)
+                                        .size(34.dp)
+                                        .background(Color.White, CircleShape)
+                                        .clickable {
+                                            onUnpinTile(tile)
+                                            exitEditing()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Unpin ${app.label}",
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(23.dp)
+                                    )
                                 }
-                                .minByOrNull { it.second }
-                                ?.first
-
-                            val targetPackage = target?.key as? String
-                            if (targetPackage != lastDropTargetPackage) {
-                                if (targetPackage != null) {
-                                    onMoveTile(tile.packageName, targetPackage)
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .offset(x = 12.dp, y = 12.dp)
+                                        .size(34.dp)
+                                        .background(Color.White, CircleShape)
+                                        .clickable { onResizeTile(tile) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (tile.size == TileSize.WIDE) Icons.Filled.NorthWest else Icons.Filled.SouthEast,
+                                        contentDescription = when (tile.size) {
+                                            TileSize.WIDE -> "Resize ${app.label} to small"
+                                            else -> "Resize ${app.label} larger"
+                                        },
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(23.dp)
+                                    )
                                 }
-                                lastDropTargetPackage = targetPackage
                             }
-                        } else {
-                            dragOffset += amount
                         }
-                    },
-                    onDragEnd = {
-                        draggedPackage = null
-                        dragOffset = Offset.Zero
-                        dragLastLayoutOffset = null
-                        lastDropTargetPackage = null
-                    },
-                    onEnterEditMode = {
-                        selectedPackage = tile.packageName
-                        onEditingChanged(true)
-                    },
-                    onExitEditMode = ::exitEditing,
-                    onClick = { launchWithTransition(app) }
-                )
-
-                if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 12.dp, y = (-12).dp)
-                            .size(34.dp)
-                            .background(Color.White, CircleShape)
-                            .clickable {
-                                onUnpinTile(tile)
-                                exitEditing()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Unpin ${app.label}",
-                            tint = Color.Black,
-                            modifier = Modifier.size(23.dp)
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(x = 12.dp, y = 12.dp)
-                            .size(34.dp)
-                            .background(Color.White, CircleShape)
-                            .clickable { onResizeTile(tile) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (tile.size == TileSize.WIDE) {
-                                Icons.Filled.NorthWest
-                            } else {
-                                Icons.Filled.SouthEast
-                            },
-                            contentDescription = when (tile.size) {
-                                TileSize.WIDE -> "Resize ${app.label} to small"
-                                else -> "Resize ${app.label} larger"
-                            },
-                            tint = Color.Black,
-                            modifier = Modifier.size(23.dp)
-                        )
                     }
                 }
             }
         }
-
         if (pinnedTiles.isEmpty()) {
-            item(span = { GridItemSpan(4) }) {
+            item {
                 Text(
                     text = "Your Start screen is empty. Open the App list and press and hold an app to pin it here.",
                     color = SecondaryText,
@@ -595,8 +631,7 @@ private fun StartScreen(
                 )
             }
         }
-
-        item(span = { GridItemSpan(4) }) {
+        item {
             Text(
                 text = "Swipe to see all apps",
                 color = SecondaryText,
@@ -604,8 +639,7 @@ private fun StartScreen(
                 modifier = Modifier.padding(top = 8.dp)
             )
         }
-    }
-}
+    }}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
