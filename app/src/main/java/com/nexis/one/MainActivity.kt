@@ -393,7 +393,7 @@ private fun StartScreen(
         isLaunchingApp = true
         launchAnimationKey++
         launchScope.launch {
-            delay(lastTileRow * 65L + 560L)
+            delay(lastTileRow * 65L + 480L)
             onLaunchApp(app)
             isLaunchingApp = false
         }
@@ -641,9 +641,9 @@ private fun AppTile(
             launchAlpha.snapTo(1f)
             launchScale.snapTo(1f)
             delay(exitStaggerMs)
-            launch { launchAlpha.animateTo(0f, animationSpec = tween(520, easing = FastOutLinearInEasing)) }
-            launch { launchScale.animateTo(1.14f, animationSpec = tween(520, easing = FastOutLinearInEasing)) }
-            launchRotation.animateTo(-78f, animationSpec = tween(520, easing = FastOutLinearInEasing))
+            launch { launchAlpha.animateTo(0f, animationSpec = tween(440, easing = FastOutLinearInEasing)) }
+            launch { launchScale.animateTo(1.14f, animationSpec = tween(440, easing = FastOutLinearInEasing)) }
+            launchRotation.animateTo(-78f, animationSpec = tween(440, easing = FastOutLinearInEasing))
         }
     }
     LaunchedEffect(entranceKey, app.packageName) {
@@ -787,7 +787,7 @@ private fun AppListScreen(
         isLaunchingApp = true
         launchAnimationKey++
         launchScope.launch {
-            delay(900L)
+            delay(820L)
             onLaunchApp(app)
             isLaunchingApp = false
         }
@@ -1009,9 +1009,9 @@ private fun AppListItem(
             launchAlpha.snapTo(1f)
             launchScale.snapTo(1f)
             delay(exitStaggerMs)
-            launch { launchAlpha.animateTo(0f, animationSpec = tween(520, easing = FastOutLinearInEasing)) }
-            launch { launchScale.animateTo(1.14f, animationSpec = tween(520, easing = FastOutLinearInEasing)) }
-            launchRotation.animateTo(-78f, animationSpec = tween(520, easing = FastOutLinearInEasing))
+            launch { launchAlpha.animateTo(0f, animationSpec = tween(440, easing = FastOutLinearInEasing)) }
+            launch { launchScale.animateTo(1.14f, animationSpec = tween(440, easing = FastOutLinearInEasing)) }
+            launchRotation.animateTo(-78f, animationSpec = tween(440, easing = FastOutLinearInEasing))
         }
     }
 
