@@ -77,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -354,6 +355,42 @@ private fun StartScreen(
     var lastDropTargetPackage by remember { mutableStateOf<String?>(null) }
     val gridState = rememberLazyGridState()
     val isEditing = selectedPackage != null
+    val visibleTiles = remember(pinnedTiles, appsByPackage) {
+        pinnedTiles.filter { appsByPackage.containsKey(it.packageName) }
+    }
+    val tileRows = remember(visibleTiles) {
+        buildMap {
+            var row = 0
+            var usedColumns = 0
+            visibleTiles.forEach { tile ->
+                if (usedColumns + tile.size.columns > 4) {
+                    row++
+                    usedColumns = 0
+                }
+                put(tile.packageName, row)
+                usedColumns += tile.size.columns
+                if (usedColumns >= 4) {
+                    row++
+                    usedColumns = 0
+                }
+            }
+        }
+    }
+    val lastTileRow = tileRows.values.maxOrNull() ?: 0
+    var launchAnimationKey by remember { mutableIntStateOf(0) }
+    var isLaunchingApp by remember { mutableStateOf(false) }
+    val launchScope = rememberCoroutineScope()
+
+    fun launchWithTransition(app: LauncherApp) {
+        if (isLaunchingApp) return
+        isLaunchingApp = true
+        launchAnimationKey++
+        launchScope.launch {
+            delay(lastTileRow * 65L + 440L)
+            onLaunchApp(app)
+            isLaunchingApp = false
+        }
+    }
 
     fun exitEditing() {
         selectedPackage = null
@@ -378,7 +415,7 @@ private fun StartScreen(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         gridItems(
-            items = pinnedTiles.filter { appsByPackage.containsKey(it.packageName) },
+            items = visibleTiles,
             key = { it.packageName },
             span = { tile -> GridItemSpan(tile.size.columns) }
         ) { tile ->
@@ -394,6 +431,8 @@ private fun StartScreen(
                     app = app,
                     tileSize = tile.size,
                     entranceKey = entranceKey,
+                    exitAnimationKey = launchAnimationKey,
+                    exitStaggerMs = (tileRows[tile.packageName] ?: 0) * 65L,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
@@ -480,7 +519,7 @@ private fun StartScreen(
                         onEditingChanged(true)
                     },
                     onExitEditMode = ::exitEditing,
-                    onClick = { onLaunchApp(app) }
+                    onClick = { launchWithTransition(app) }
                 )
 
                 if (isSelected) {
@@ -558,6 +597,8 @@ private fun AppTile(
     app: LauncherApp,
     tileSize: TileSize,
     entranceKey: Int,
+    exitAnimationKey: Int = 0,
+    exitStaggerMs: Long = 0L,
     modifier: Modifier = Modifier,
     isEditing: Boolean = false,
     isSelected: Boolean = false,
@@ -577,6 +618,14 @@ private fun AppTile(
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
     val entranceRotation = remember(app.packageName) { Animatable(24f) }
     val entranceAlpha = remember(app.packageName) { Animatable(0f) }
+    val launchRotation = remember(app.packageName) { Animatable(0f) }
+    LaunchedEffect(exitAnimationKey) {
+        if (exitAnimationKey > 0) {
+            launchRotation.snapTo(0f)
+            delay(exitStaggerMs)
+            launchRotation.animateTo(-78f, animationSpec = tween(380))
+        }
+    }
     LaunchedEffect(entranceKey, app.packageName) {
         entranceRotation.snapTo(24f)
         entranceAlpha.snapTo(0f)
@@ -617,7 +666,8 @@ private fun AppTile(
             .graphicsLayer {
                 scaleX = selectionScale
                 scaleY = selectionScale
-                rotationY = entranceRotation.value
+                rotationY = entranceRotation.value + launchRotation.value
+                transformOrigin = TransformOrigin(0f, 0.5f)
                 alpha = entranceAlpha.value
                 cameraDistance = 24f * density
             }
@@ -708,6 +758,19 @@ private fun AppListScreen(
     onPinApp: (LauncherApp) -> Unit
 ) {
     var selectedApp by remember { mutableStateOf<LauncherApp?>(null) }
+    var launchAnimationKey by remember { mutableIntStateOf(0) }
+    var isLaunchingApp by remember { mutableStateOf(false) }
+    val launchScope = rememberCoroutineScope()
+    fun launchWithTransition(app: LauncherApp) {
+        if (isLaunchingApp) return
+        isLaunchingApp = true
+        launchAnimationKey++
+        launchScope.launch {
+            delay(720L)
+            onLaunchApp(app)
+            isLaunchingApp = false
+        }
+    }
     var showLetterPicker by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -803,7 +866,9 @@ private fun AppListScreen(
                 items(letterApps, key = { it.packageName }) { app ->
                     AppListItem(
                         app = app,
-                        onClick = { onLaunchApp(app) },
+                        exitAnimationKey = launchAnimationKey,
+                        exitStaggerMs = (filteredApps.indexOf(app).coerceAtMost(8)) * 35L,
+                        onClick = { launchWithTransition(app) },
                         onLongClick = { selectedApp = app }
                     )
                 }
@@ -898,6 +963,8 @@ private fun AppListScreen(
 @Composable
 private fun AppListItem(
     app: LauncherApp,
+    exitAnimationKey: Int = 0,
+    exitStaggerMs: Long = 0L,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -905,10 +972,24 @@ private fun AppListItem(
         app.icon.toBitmap(width = 96, height = 96).asImageBitmap()
     }
 
+    val launchRotation = remember(app.packageName) { Animatable(0f) }
+    LaunchedEffect(exitAnimationKey) {
+        if (exitAnimationKey > 0) {
+            launchRotation.snapTo(0f)
+            delay(exitStaggerMs)
+            launchRotation.animateTo(-78f, animationSpec = tween(380))
+        }
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(58.dp)
+            .graphicsLayer {
+                rotationY = launchRotation.value
+                transformOrigin = TransformOrigin(0f, 0.5f)
+                cameraDistance = 24f * density
+            }
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
