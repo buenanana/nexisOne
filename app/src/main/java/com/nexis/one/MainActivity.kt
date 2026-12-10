@@ -48,7 +48,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntSize
@@ -143,17 +142,21 @@ private fun buildTileBands(tiles: List<PinnedTile>): List<TileBand> {
         val width = tile.size.columns
         val height = if (tile.size == TileSize.SMALL) 1 else 2
         var position: Pair<Int, Int>? = null
-        for (row in 0..(2 - height)) {
-            for (column in 0..(4 - width)) {
-                val fits = (row until row + height).all { y ->
-                    (column until column + width).all { x -> !occupied[y][x] }
-                }
-                if (fits) {
-                    position = column to row
-                    break
-                }
+        val candidates = if (tile.size == TileSize.SMALL) {
+            (0..3).flatMap { column -> (0..1).map { row -> column to row } }
+        } else {
+            (0..(2 - height)).flatMap { row ->
+                (0..(4 - width)).map { column -> column to row }
             }
-            if (position != null) break
+        }
+        for ((column, row) in candidates) {
+            val fits = (row until row + height).all { y ->
+                (column until column + width).all { x -> !occupied[y][x] }
+            }
+            if (fits) {
+                position = column to row
+                break
+            }
         }
         if (position == null) {
             if (current.isNotEmpty()) bands += current
@@ -418,9 +421,7 @@ private fun StartScreen(
     var selectedPackage by remember { mutableStateOf<String?>(null) }
     var draggedPackage by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
-    var dragLastLayoutOffset by remember { mutableStateOf<Offset?>(null) }
     var lastDropTargetPackage by remember { mutableStateOf<String?>(null) }
-    val gridState = rememberLazyGridState()
     val isEditing = selectedPackage != null
     val visibleTiles = pinnedTiles.filter { appsByPackage.containsKey(it.packageName) }
     val tileBands = remember(visibleTiles) { buildTileBands(visibleTiles) }
@@ -456,7 +457,6 @@ private fun StartScreen(
         selectedPackage = null
         draggedPackage = null
         dragOffset = Offset.Zero
-        dragLastLayoutOffset = null
         lastDropTargetPackage = null
         onEditingChanged(false)
     }
@@ -527,7 +527,6 @@ private fun StartScreen(
                                     draggedPackage = tile.packageName
                                     dragOffset = Offset.Zero
                                     lastDropTargetPackage = null
-                                    dragLastLayoutOffset = tileBounds[tile.packageName]?.offset
                                 },
                                 onDrag = { amount ->
                                     val draggedBounds = tileBounds[tile.packageName]
@@ -567,7 +566,6 @@ private fun StartScreen(
                                 onDragEnd = {
                                     draggedPackage = null
                                     dragOffset = Offset.Zero
-                                    dragLastLayoutOffset = null
                                     lastDropTargetPackage = null
                                 },
                                 onEnterEditMode = {
@@ -639,7 +637,8 @@ private fun StartScreen(
                 modifier = Modifier.padding(top = 8.dp)
             )
         }
-    }}
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
