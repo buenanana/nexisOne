@@ -473,13 +473,13 @@ private fun StartScreen(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         items(tileBands, key = { "tile-band-${it.index}" }) { band ->
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height((maxWidth - 18.dp) / 2 + 6.dp)
-            ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val cellSize = (maxWidth - 18.dp) / 4
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(cellSize * 2 + 6.dp)
+                ) {
                     band.tiles.forEach { placement ->
                         val tile = placement.tile
                         val app = appsByPackage[tile.packageName] ?: return@forEach
