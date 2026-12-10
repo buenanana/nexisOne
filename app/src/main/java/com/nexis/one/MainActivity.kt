@@ -629,16 +629,20 @@ private fun AppTile(
     val entranceAlpha = remember(app.packageName) { Animatable(0f) }
     val launchRotation = remember(app.packageName) { Animatable(0f) }
     val launchAlpha = remember(app.packageName) { Animatable(1f) }
+    val launchScale = remember(app.packageName) { Animatable(1f) }
     LaunchedEffect(resetKey) {
         launchRotation.snapTo(0f)
         launchAlpha.snapTo(1f)
+        launchScale.snapTo(1f)
     }
     LaunchedEffect(exitAnimationKey) {
         if (exitAnimationKey > 0) {
             launchRotation.snapTo(0f)
             launchAlpha.snapTo(1f)
+            launchScale.snapTo(1f)
             delay(exitStaggerMs)
             launch { launchAlpha.animateTo(0f, animationSpec = tween(520, easing = FastOutLinearInEasing)) }
+            launch { launchScale.animateTo(1.14f, animationSpec = tween(520, easing = FastOutLinearInEasing)) }
             launchRotation.animateTo(-78f, animationSpec = tween(520, easing = FastOutLinearInEasing))
         }
     }
@@ -680,8 +684,8 @@ private fun AppTile(
     Box(
         modifier = modifier
             .graphicsLayer {
-                scaleX = selectionScale
-                scaleY = selectionScale
+                scaleX = selectionScale * launchScale.value
+                scaleY = selectionScale * launchScale.value
                 rotationY = entranceRotation.value + launchRotation.value
                 transformOrigin = TransformOrigin(0f, 0.5f)
                 alpha = entranceAlpha.value * launchAlpha.value
@@ -993,16 +997,20 @@ private fun AppListItem(
 
     val launchRotation = remember(app.packageName) { Animatable(0f) }
     val launchAlpha = remember(app.packageName) { Animatable(1f) }
+    val launchScale = remember(app.packageName) { Animatable(1f) }
     LaunchedEffect(resetKey) {
         launchRotation.snapTo(0f)
         launchAlpha.snapTo(1f)
+        launchScale.snapTo(1f)
     }
     LaunchedEffect(exitAnimationKey) {
         if (exitAnimationKey > 0) {
             launchRotation.snapTo(0f)
             launchAlpha.snapTo(1f)
+            launchScale.snapTo(1f)
             delay(exitStaggerMs)
             launch { launchAlpha.animateTo(0f, animationSpec = tween(520, easing = FastOutLinearInEasing)) }
+            launch { launchScale.animateTo(1.14f, animationSpec = tween(520, easing = FastOutLinearInEasing)) }
             launchRotation.animateTo(-78f, animationSpec = tween(520, easing = FastOutLinearInEasing))
         }
     }
@@ -1013,6 +1021,8 @@ private fun AppListItem(
             .height(58.dp)
             .graphicsLayer {
                 rotationY = launchRotation.value
+                scaleX = launchScale.value
+                scaleY = launchScale.value
                 alpha = launchAlpha.value
                 transformOrigin = TransformOrigin(0f, 0.5f)
                 cameraDistance = 24f * density
