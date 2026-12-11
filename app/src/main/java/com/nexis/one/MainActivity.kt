@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
@@ -144,6 +146,19 @@ private data class TileIconLayers(
     val fallback: ImageBitmap
 )
 
+private fun adaptiveLayerBitmap(
+    adaptiveIcon: AdaptiveIconDrawable,
+    foreground: Boolean
+): ImageBitmap? {
+    val drawable = (adaptiveIcon.constantState?.newDrawable()?.mutate() as? AdaptiveIconDrawable)
+        ?: adaptiveIcon
+    drawable.setBounds(0, 0, 96, 96)
+    val layer = (if (foreground) drawable.foreground else drawable.background) ?: return null
+    val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+    layer.draw(Canvas(bitmap))
+    return bitmap.asImageBitmap()
+}
+
 private fun buildTileBands(tiles: List<PinnedTile>): List<TileBand> {
     val bands = mutableListOf<MutableList<TilePlacement>>()
     var occupied = Array(2) { BooleanArray(4) }
@@ -223,11 +238,20 @@ class MainActivity : ComponentActivity() {
         return packageManager.queryIntentActivities(launcherIntent, PackageManager.MATCH_ALL)
             .mapNotNull { resolveInfo ->
                 val activityInfo = resolveInfo.activityInfo ?: return@mapNotNull null
+                val activityIcon = resolveInfo.loadIcon(packageManager)
+                val applicationIcon = runCatching {
+                    packageManager.getApplicationIcon(activityInfo.applicationInfo)
+                }.getOrNull()
+                val preferredIcon = when {
+                    activityIcon is AdaptiveIconDrawable -> activityIcon
+                    applicationIcon is AdaptiveIconDrawable -> applicationIcon
+                    else -> activityIcon
+                }
                 LauncherApp(
                     label = resolveInfo.loadLabel(packageManager).toString(),
                     packageName = activityInfo.packageName,
                     activityName = activityInfo.name,
-                    icon = resolveInfo.loadIcon(packageManager)
+                    icon = preferredIcon
                 )
             }
             .distinctBy { it.packageName }
@@ -676,8 +700,8 @@ private fun AppTile(
         val adaptiveIcon = app.icon as? AdaptiveIconDrawable
         if (adaptiveIcon != null) {
             TileIconLayers(
-                background = adaptiveIcon.background?.toBitmap(width = 96, height = 96)?.asImageBitmap(),
-                foreground = adaptiveIcon.foreground?.toBitmap(width = 96, height = 96)?.asImageBitmap(),
+                background = adaptiveLayerBitmap(adaptiveIcon, foreground = false),
+                foreground = adaptiveLayerBitmap(adaptiveIcon, foreground = true),
                 fallback = app.icon.toBitmap(width = 96, height = 96).asImageBitmap()
             )
         } else {
@@ -820,8 +844,7 @@ private fun AppTile(
                         rotationX = if (compact) 0f else flipRotation
                         cameraDistance = 18f * density
                     }
-                    .padding(if (compact) 6.dp else 12.dp)
-            ) {
+                ) {
                 tileIcon.background?.let { backgroundBitmap ->
                     Image(
                         bitmap = backgroundBitmap,
@@ -830,21 +853,27 @@ private fun AppTile(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                Image(
-                    bitmap = tileIcon.foreground ?: tileIcon.fallback,
-                    contentDescription = app.label,
+                Box(
                     modifier = Modifier
-                        .size(if (compact) 40.dp else 64.dp)
-                        .align(Alignment.Center)
-                )
-                Text(
-                    text = app.label,
-                    color = Color.White,
-                    fontSize = if (compact) 9.sp else 14.sp,
-                    maxLines = if (compact) 1 else 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart)
-                )
+                        .fillMaxSize()
+                        .padding(if (compact) 6.dp else 12.dp)
+                ) {
+                    Image(
+                        bitmap = tileIcon.foreground ?: tileIcon.fallback,
+                        contentDescription = app.label,
+                        modifier = Modifier
+                            .size(if (compact) 40.dp else 64.dp)
+                            .align(Alignment.Center)
+                    )
+                    Text(
+                        text = app.label,
+                        color = Color.White,
+                        fontSize = if (compact) 9.sp else 14.sp,
+                        maxLines = if (compact) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.BottomStart)
+                    )
+                }
             }
         } else {
             Column(
