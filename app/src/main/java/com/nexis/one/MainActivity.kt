@@ -152,9 +152,11 @@ private fun adaptiveLayerBitmap(
 ): ImageBitmap? {
     val drawable = (adaptiveIcon.constantState?.newDrawable()?.mutate() as? AdaptiveIconDrawable)
         ?: adaptiveIcon
-    drawable.setBounds(0, 0, 96, 96)
+    val bitmapSize = 512
+    drawable.setBounds(0, 0, bitmapSize, bitmapSize)
     val layer = (if (foreground) drawable.foreground else drawable.background) ?: return null
-    val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+    layer.setBounds(0, 0, bitmapSize, bitmapSize)
+    val bitmap = Bitmap.createBitmap(bitmapSize, bitmapSize, Bitmap.Config.ARGB_8888)
     layer.draw(Canvas(bitmap))
     return bitmap.asImageBitmap()
 }
@@ -853,16 +855,22 @@ private fun AppTile(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(if (compact) 6.dp else 12.dp)
                 ) {
+                    val foregroundSize = if (tileIcon.foreground != null) {
+                        maxHeight * 0.72f
+                    } else {
+                        if (compact) 40.dp else 64.dp
+                    }
                     Image(
                         bitmap = tileIcon.foreground ?: tileIcon.fallback,
                         contentDescription = app.label,
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .size(if (compact) 40.dp else 64.dp)
+                            .size(foregroundSize)
                             .align(Alignment.Center)
                     )
                     Text(
