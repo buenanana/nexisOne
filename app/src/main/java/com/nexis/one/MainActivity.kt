@@ -17,6 +17,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -432,35 +433,51 @@ private fun LauncherShell(
         AnimatedContent(
             targetState = currentPage,
             transitionSpec = {
-                val enteringFrom = if (targetState == 1) 1 else -1
-                val leavingTo = -enteringFrom
-                (slideInHorizontally(tween(280)) { width -> width * enteringFrom } +
-                    fadeIn(tween(220))) togetherWith
-                    (slideOutHorizontally(tween(280)) { width -> width * leavingTo } +
-                        fadeOut(tween(160)))
+                (fadeIn(tween(240)) + slideInHorizontally(tween(420)) { width ->
+                    if (targetState == 1) width / 8 else -width / 8
+                }) togetherWith
+                    (fadeOut(tween(180)) + slideOutHorizontally(tween(420)) { width ->
+                        if (targetState == 1) -width / 10 else width / 10
+                    })
             },
             label = "start-app-list-transition"
         ) { page ->
-            if (page == 0) {
-                StartScreen(
-                    pinnedTiles = pinnedTiles,
-                    appsByPackage = appByPackage,
-                    entranceKey = startScreenEntrance,
-                    resetKey = activityResumeCount,
-                    onLaunchApp = onLaunchApp,
-                    onUnpinTile = ::unpinTile,
-                    onResizeTile = ::resizeTile,
-                    onMoveTile = ::moveTile,
-                    onEditingChanged = { isTileEditing = it }
-                )
-            } else {
-                AppListScreen(
-                    apps = apps,
-                    pinnedPackages = pinnedTiles.map { it.packageName }.toSet(),
-                    resetKey = activityResumeCount,
-                    onLaunchApp = onLaunchApp,
-                    onPinApp = ::pinApp
-                )
+            val pageRotation by transition.animateFloat(
+                transitionSpec = { tween(420, easing = LinearOutSlowInEasing) },
+                label = "page-turnstile"
+            ) { state ->
+                if (state == page) 0f else if (page == 0) -70f else 70f
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        rotationY = pageRotation
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                        cameraDistance = 24f * density
+                    }
+            ) {
+                if (page == 0) {
+                    StartScreen(
+                        pinnedTiles = pinnedTiles,
+                        appsByPackage = appByPackage,
+                        entranceKey = startScreenEntrance,
+                        resetKey = activityResumeCount,
+                        onLaunchApp = onLaunchApp,
+                        onUnpinTile = ::unpinTile,
+                        onResizeTile = ::resizeTile,
+                        onMoveTile = ::moveTile,
+                        onEditingChanged = { isTileEditing = it }
+                    )
+                } else {
+                    AppListScreen(
+                        apps = apps,
+                        pinnedPackages = pinnedTiles.map { it.packageName }.toSet(),
+                        resetKey = activityResumeCount,
+                        onLaunchApp = onLaunchApp,
+                        onPinApp = ::pinApp
+                    )
+                }
             }
         }
 
@@ -586,6 +603,7 @@ private fun StartScreen(
                                 app = app,
                                 tileSize = tile.size,
                                 entranceKey = entranceKey,
+                                entranceStaggerMs = (tileRows[tile.packageName] ?: 0) * 32L,
                                 exitAnimationKey = launchAnimationKey,
                                 launchTargetPackage = launchTargetPackage,
                                 resetKey = resetKey,
@@ -727,6 +745,7 @@ private fun AppTile(
     app: LauncherApp,
     tileSize: TileSize,
     entranceKey: Int,
+    entranceStaggerMs: Long = 0L,
     exitAnimationKey: Int = 0,
     launchTargetPackage: String? = null,
     resetKey: Int = 0,
@@ -814,13 +833,20 @@ private fun AppTile(
             }
         }
     }
-    LaunchedEffect(entranceKey, app.packageName) {
-        entranceRotation.snapTo(38f)
+    LaunchedEffect(entranceKey, app.packageName, entranceStaggerMs) {
+        entranceRotation.snapTo(55f)
         entranceAlpha.snapTo(0f)
-        val stagger = app.packageName.hashCode().toLong().absoluteValue % 120L
-        delay(stagger)
-        launch { entranceAlpha.animateTo(1f, animationSpec = tween(280)) }
-        entranceRotation.animateTo(0f, animationSpec = tween(280))
+        delay(entranceStaggerMs)
+        launch {
+            entranceAlpha.animateTo(
+                1f,
+                animationSpec = tween(420, easing = LinearOutSlowInEasing)
+            )
+        }
+        entranceRotation.animateTo(
+            0f,
+            animationSpec = tween(420, easing = LinearOutSlowInEasing)
+        )
     }
     val selectionScale by animateFloatAsState(
         targetValue = if (isSelected) 1.035f else 1f,
