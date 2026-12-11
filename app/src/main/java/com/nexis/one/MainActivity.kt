@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -446,7 +447,11 @@ private fun LauncherShell(
                 transitionSpec = { tween(420, easing = LinearOutSlowInEasing) },
                 label = "page-turnstile"
             ) { state ->
-                if (state == page) 0f else if (page == 0) -70f else 70f
+                when (state) {
+                    EnterExitState.PreEnter -> if (page == 0) -70f else 70f
+                    EnterExitState.Visible -> 0f
+                    EnterExitState.PostExit -> if (page == 0) -70f else 70f
+                }
             }
             Box(
                 modifier = Modifier
