@@ -1,5 +1,6 @@
 package com.nexis.one
 
+import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
@@ -329,13 +331,25 @@ class MainActivity : ComponentActivity() {
         }.getOrDefault(apps.take(8).map { PinnedTile(it.packageName) })
     }
 
-    private fun launchApp(app: LauncherApp) {
+    private fun launchApp(app: LauncherApp, origin: TileBounds?) {
         val intent = Intent(Intent.ACTION_MAIN).apply {
             component = ComponentName(app.packageName, app.activityName)
             addCategory(Intent.CATEGORY_LAUNCHER)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { startActivity(intent) }
+        runCatching {
+            val contentView = window.decorView.findViewById<View>(android.R.id.content)
+            val options = if (origin != null) {
+                ActivityOptions.makeScaleUpAnimation(
+                    contentView,
+                    origin.offset.x.toInt(),
+                    origin.offset.y.toInt(),
+                    origin.size.width.coerceAtLeast(1),
+                    origin.size.height.coerceAtLeast(1)
+                ).toBundle()
+            } else null
+            startActivity(intent, options)
+        }
     }
 }
 
@@ -345,11 +359,12 @@ private fun LauncherShell(
     apps: List<LauncherApp>,
     initialPinnedTiles: List<PinnedTile>,
     activityResumeCount: Int,
-    onLaunchApp: (LauncherApp) -> Unit
+    onLaunchApp: (LauncherApp, TileBounds?) -> Unit
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
     var startScreenEntrance by remember { mutableIntStateOf(0) }
     LaunchedEffect(activityResumeCount) {
+        if (currentPage == 0) startScreenEntrance++
         currentPage = 0
     }
     LaunchedEffect(currentPage) {
@@ -549,7 +564,7 @@ private fun StartScreen(
         launchAnimationKey++
         launchScope.launch {
             delay(lastTileRow * 28L + 350L)
-            onLaunchApp(app)
+            onLaunchApp(app, tileBounds[app.packageName])
             isLaunchingApp = false
         }
     }
@@ -984,7 +999,7 @@ private fun AppListScreen(
     apps: List<LauncherApp>,
     pinnedPackages: Set<String>,
     resetKey: Int,
-    onLaunchApp: (LauncherApp) -> Unit,
+    onLaunchApp: (LauncherApp, TileBounds?) -> Unit,
     onPinApp: (LauncherApp) -> Unit
 ) {
     var selectedApp by remember { mutableStateOf<LauncherApp?>(null) }
@@ -992,14 +1007,14 @@ private fun AppListScreen(
     var launchTargetPackage by remember { mutableStateOf<String?>(null) }
     var isLaunchingApp by remember { mutableStateOf(false) }
     val launchScope = rememberCoroutineScope()
-    fun launchWithTransition(app: LauncherApp) {
+    fun launchWithTransition(app: LauncherApp, origin: TileBounds?) {
         if (isLaunchingApp) return
         isLaunchingApp = true
         launchTargetPackage = app.packageName
         launchAnimationKey++
         launchScope.launch {
             delay(500L)
-            onLaunchApp(app)
+            onLaunchApp(app, origin)
             isLaunchingApp = false
         }
     }
@@ -1108,7 +1123,7 @@ private fun AppListScreen(
                         } else {
                             (8 - filteredApps.indexOf(app).coerceAtMost(8)) * 22L
                         },
-                        onClick = { launchWithTransition(app) },
+                        onClick = { origin -> launchWithTransition(app, origin) },
                         onLongClick = { selectedApp = app }
                     )
                 }
@@ -1206,9 +1221,10 @@ private fun AppListItem(
     exitAnimationKey: Int = 0,
     resetKey: Int = 0,
     exitStaggerMs: Long = 0L,
-    onClick: () -> Unit,
+    onClick: (TileBounds?) -> Unit,
     onLongClick: () -> Unit
 ) {
+    var itemBounds by remember(app.packageName) { mutableStateOf<TileBounds?>(null) }
     val iconBitmap = remember(app.packageName) {
         app.icon.toBitmap(width = 96, height = 96).asImageBitmap()
     }
@@ -1264,6 +1280,10 @@ private fun AppListItem(
         modifier = Modifier
             .fillMaxWidth()
             .height(58.dp)
+            .onGloballyPositioned { coordinates ->
+                val position = coordinates.positionInRoot()
+                itemBounds = TileBounds(position, coordinates.size)
+            }
             .graphicsLayer {
                 rotationY = launchRotation.value
                 scaleX = launchScale.value
@@ -1274,7 +1294,7 @@ private fun AppListItem(
                 cameraDistance = 24f * density
             }
             .combinedClickable(
-                onClick = onClick,
+                onClick = { onClick(itemBounds) },
                 onLongClick = onLongClick
             )
             .padding(vertical = 7.dp),
