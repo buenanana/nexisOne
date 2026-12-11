@@ -6,8 +6,8 @@ import androidx.compose.animation.core.tween
 
 /** Shared, reusable motion language for nexis One. */
 object MotionPresets {
-    const val tileEntranceStartAngle = 55f
-    const val tileEntranceDurationMs = 460
+    const val tileEntranceStartAngle = 18f
+    const val tileEntranceDurationMs = 380
     const val tileRowStaggerMs = 32L
 
     const val tileFlipDurationMs = 760
