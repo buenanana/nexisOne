@@ -788,27 +788,29 @@ private fun AppTile(
             )
     ) {
         if (flipRotation < 90f || compact) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         rotationX = if (compact) 0f else flipRotation
                         cameraDistance = 18f * density
                     }
-                    .padding(if (compact) 6.dp else 12.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .padding(if (compact) 6.dp else 12.dp)
             ) {
                 Image(
                     bitmap = iconBitmap,
                     contentDescription = app.label,
-                    modifier = Modifier.size(if (compact) 24.dp else 38.dp)
+                    modifier = Modifier
+                        .size(if (compact) 24.dp else 38.dp)
+                        .align(Alignment.Center)
                 )
                 Text(
                     text = app.label,
                     color = Color.White,
                     fontSize = if (compact) 9.sp else 14.sp,
                     maxLines = if (compact) 1 else 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomStart)
                 )
             }
         } else {
