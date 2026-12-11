@@ -804,7 +804,7 @@ private fun AppTile(
                     bitmap = iconBitmap,
                     contentDescription = app.label,
                     modifier = Modifier
-                        .size(if (compact) 28.dp else 48.dp)
+                        .size(if (compact) 40.dp else 64.dp)
                         .align(Alignment.Center)
                 )
                 Text(
