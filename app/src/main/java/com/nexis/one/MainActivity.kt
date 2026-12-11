@@ -528,7 +528,7 @@ private fun StartScreen(
     appsByPackage: Map<String, LauncherApp>,
     entranceKey: Int,
     resetKey: Int,
-    onLaunchApp: (LauncherApp) -> Unit,
+    onLaunchApp: (LauncherApp, TileBounds?) -> Unit,
     onUnpinTile: (PinnedTile) -> Unit,
     onResizeTile: (PinnedTile) -> Unit,
     onMoveTile: (String, String) -> Unit,
@@ -557,14 +557,14 @@ private fun StartScreen(
     var isLaunchingApp by remember { mutableStateOf(false) }
     val launchScope = rememberCoroutineScope()
 
-    fun launchWithTransition(app: LauncherApp) {
+    fun launchWithTransition(app: LauncherApp, origin: TileBounds?) {
         if (isLaunchingApp) return
         isLaunchingApp = true
         launchTargetPackage = app.packageName
         launchAnimationKey++
         launchScope.launch {
             delay(lastTileRow * 28L + 350L)
-            onLaunchApp(app, tileBounds[app.packageName])
+            onLaunchApp(app, origin)
             isLaunchingApp = false
         }
     }
@@ -692,7 +692,7 @@ private fun StartScreen(
                                     onEditingChanged(true)
                                 },
                                 onExitEditMode = ::exitEditing,
-                                onClick = { launchWithTransition(app) }
+                                onClick = { launchWithTransition(app, tileBounds[tile.packageName]) }
                             )
                             if (isSelected) {
                                 Box(
