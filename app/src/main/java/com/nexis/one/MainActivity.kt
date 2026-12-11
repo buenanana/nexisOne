@@ -865,7 +865,7 @@ private fun AppTile(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        rotationX = if (compact) 0f else flipRotation
+                        rotationX = if (compact) 0f else tileMotion.flipRotation.value
                         cameraDistance = 18f * density
                     }
                 ) {
