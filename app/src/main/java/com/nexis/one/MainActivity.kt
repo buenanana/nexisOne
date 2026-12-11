@@ -1,6 +1,7 @@
 package com.nexis.one
 
 import com.nexis.one.animations.MotionPresets
+import com.nexis.one.animations.rememberTileMotionState
 
 import android.app.ActivityOptions
 import android.content.ComponentName
@@ -805,6 +806,7 @@ private fun AppTile(
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val isLaunchTarget = app.packageName == launchTargetPackage
     val tileMotion = rememberTileMotionState(
         appKey = app.packageName,
         entranceKey = entranceKey,
@@ -858,7 +860,7 @@ private fun AppTile(
                 }
             )
     ) {
-        if (flipRotation < 90f || compact) {
+        if (tileMotion.flipRotation.value < 90f || compact) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -896,7 +898,7 @@ private fun AppTile(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        rotationX = flipRotation - 180f
+                        rotationX = tileMotion.flipRotation.value - 180f
                         cameraDistance = 18f * density
                     }
                     .padding(if (tileSize == TileSize.WIDE) 16.dp else 12.dp),
