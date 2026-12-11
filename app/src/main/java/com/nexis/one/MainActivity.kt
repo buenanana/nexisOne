@@ -1,5 +1,7 @@
 package com.nexis.one
 
+import com.nexis.one.animations.MotionPresets
+
 import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Context
@@ -459,7 +461,7 @@ private fun LauncherShell(
             label = "start-app-list-transition"
         ) { page ->
             val pageRotation by transition.animateFloat(
-                transitionSpec = { tween(420, easing = LinearOutSlowInEasing) },
+                transitionSpec = { MotionPresets.pageTurnstile() },
                 label = "page-turnstile"
             ) { state ->
                 when (state) {
@@ -854,18 +856,18 @@ private fun AppTile(
         }
     }
     LaunchedEffect(entranceKey, app.packageName, entranceStaggerMs) {
-        entranceRotation.snapTo(55f)
+        entranceRotation.snapTo(MotionPresets.tileEntranceStartAngle)
         entranceAlpha.snapTo(0f)
         delay(entranceStaggerMs)
         launch {
             entranceAlpha.animateTo(
                 1f,
-                animationSpec = tween(420, easing = LinearOutSlowInEasing)
+                animationSpec = MotionPresets.pageTurnstile()
             )
         }
         entranceRotation.animateTo(
             0f,
-            animationSpec = tween(420, easing = LinearOutSlowInEasing)
+            animationSpec = MotionPresets.pageTurnstile()
         )
     }
     val selectionScale by animateFloatAsState(
@@ -880,18 +882,18 @@ private fun AppTile(
         if (!flipEnabled) {
             showingBack = false
         } else {
-            val stagger = app.packageName.hashCode().toLong().absoluteValue % 2600L
-            delay(1700L + stagger)
+            val stagger = app.packageName.hashCode().toLong().absoluteValue % MotionPresets.flipStaggerRangeMs
+            delay(MotionPresets.flipInitialDelayMs + stagger)
             while (true) {
                 showingBack = !showingBack
-                delay(6200L + stagger / 2L)
+                delay(MotionPresets.flipIntervalMs + stagger / 2L)
             }
         }
     }
 
     val flipRotation by animateFloatAsState(
         targetValue = if (showingBack) 180f else 0f,
-        animationSpec = tween(760),
+        animationSpec = MotionPresets.tileFlip(),
         label = "tile-3d-flip"
     )
 
