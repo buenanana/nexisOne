@@ -25,6 +25,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.combinedClickable
@@ -803,7 +804,7 @@ private fun AppTile(
                     bitmap = iconBitmap,
                     contentDescription = app.label,
                     modifier = Modifier
-                        .size(if (compact) 24.dp else 38.dp)
+                        .size(if (compact) 28.dp else 48.dp)
                         .align(Alignment.Center)
                 )
                 Text(
@@ -880,8 +881,21 @@ private fun AppListScreen(
     }
     val groupedApps = remember(filteredApps) {
         filteredApps.groupBy { app ->
-            app.label.firstOrNull()?.uppercaseChar()?.toString() ?: "#"
-        }.toSortedMap()
+            val first = app.label.firstOrNull()
+            when {
+                first?.isLetter() == true -> first.lowercaseChar().toString()
+                first?.isDigit() == true -> first.toString()
+                else -> "#"
+            }
+        }.toSortedMap(
+            compareBy<String> {
+                when {
+                    it.firstOrNull()?.isDigit() == true -> 0
+                    it == "#" -> 2
+                    else -> 1
+                }
+            }.thenBy { it }
+        )
     }
     val sectionIndices = remember(groupedApps) {
         buildMap {
@@ -892,7 +906,8 @@ private fun AppListScreen(
             }
         }
     }
-    val alphabet = ('A'..'Z').map { it.toString() } + "#"
+    val alphabet = ('0'..'9').map { it.toString() } +
+        ('a'..'z').map { it.toString() } + "#"
 
     Column(
         modifier = Modifier
@@ -959,7 +974,9 @@ private fun AppListScreen(
                         fontWeight = FontWeight.Light,
                         modifier = Modifier
                             .padding(top = 12.dp, bottom = 4.dp)
+                            .border(1.dp, MetroAccent)
                             .clickable { showLetterPicker = true }
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
                 items(letterApps, key = { it.packageName }) { app ->
