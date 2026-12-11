@@ -141,15 +141,53 @@ private data class TileBounds(
 )
 
 private data class TileIconLayers(
-    val background: ImageBitmap?,
+    val tileColor: Color,
     val foreground: ImageBitmap?,
     val fallback: ImageBitmap
 )
 
+private fun dominantColor(bitmap: Bitmap?): Color {
+    if (bitmap == null) return MetroAccent
+
+    val sampleStep = maxOf(1, maxOf(bitmap.width, bitmap.height) / 256)
+    val counts = IntArray(32 * 32 * 32)
+    val redSums = IntArray(counts.size)
+    val greenSums = IntArray(counts.size)
+    val blueSums = IntArray(counts.size)
+
+    for (y in 0 until bitmap.height step sampleStep) {
+        for (x in 0 until bitmap.width step sampleStep) {
+            val pixel = bitmap.getPixel(x, y)
+            val alpha = android.graphics.Color.alpha(pixel)
+            if (alpha < 128) continue
+
+            val red = android.graphics.Color.red(pixel)
+            val green = android.graphics.Color.green(pixel)
+            val blue = android.graphics.Color.blue(pixel)
+            val bucket = ((red shr 3) shl 10) or ((green shr 3) shl 5) or (blue shr 3)
+
+            counts[bucket]++
+            redSums[bucket] += red
+            greenSums[bucket] += green
+            blueSums[bucket] += blue
+        }
+    }
+
+    val dominantBucket = counts.indices.maxByOrNull { counts[it] } ?: return MetroAccent
+    val count = counts[dominantBucket]
+    if (count == 0) return MetroAccent
+
+    return Color(
+        red = redSums[dominantBucket].toFloat() / count / 255f,
+        green = greenSums[dominantBucket].toFloat() / count / 255f,
+        blue = blueSums[dominantBucket].toFloat() / count / 255f
+    )
+}
+
 private fun adaptiveLayerBitmap(
     adaptiveIcon: AdaptiveIconDrawable,
     foreground: Boolean
-): ImageBitmap? {
+): Bitmap? {
     val drawable = (adaptiveIcon.constantState?.newDrawable()?.mutate() as? AdaptiveIconDrawable)
         ?: adaptiveIcon
     val bitmapSize = 512
@@ -158,7 +196,7 @@ private fun adaptiveLayerBitmap(
     layer.setBounds(0, 0, bitmapSize, bitmapSize)
     val bitmap = Bitmap.createBitmap(bitmapSize, bitmapSize, Bitmap.Config.ARGB_8888)
     layer.draw(Canvas(bitmap))
-    return bitmap.asImageBitmap()
+    return bitmap
 }
 
 private fun buildTileBands(tiles: List<PinnedTile>): List<TileBand> {
@@ -240,15 +278,20 @@ class MainActivity : ComponentActivity() {
         return packageManager.queryIntentActivities(launcherIntent, PackageManager.MATCH_ALL)
             .mapNotNull { resolveInfo ->
                 val activityInfo = resolveInfo.activityInfo ?: return@mapNotNull null
-                val activityIcon = resolveInfo.loadIcon(packageManager)
-                val applicationIcon = runCatching {
-                    packageManager.getApplicationIcon(activityInfo.applicationInfo)
+                val appResources = runCatching {
+                    packageManager.getResourcesForApplication(activityInfo.applicationInfo)
                 }.getOrNull()
-                val preferredIcon = when {
-                    activityIcon is AdaptiveIconDrawable -> activityIcon
-                    applicationIcon is AdaptiveIconDrawable -> applicationIcon
-                    else -> activityIcon
+                fun loadDeclaredIcon(resourceId: Int): Drawable? {
+                    if (resourceId == 0 || appResources == null) return null
+                    return runCatching { appResources.getDrawable(resourceId, null) }.getOrNull()
                 }
+                val activityIcon = loadDeclaredIcon(activityInfo.icon)
+                val applicationIcon = loadDeclaredIcon(activityInfo.applicationInfo.icon)
+                val preferredIcon = activityIcon?.takeIf { it is AdaptiveIconDrawable }
+                    ?: applicationIcon?.takeIf { it is AdaptiveIconDrawable }
+                    ?: activityIcon
+                    ?: applicationIcon
+                    ?: resolveInfo.loadIcon(packageManager)
                 LauncherApp(
                     label = resolveInfo.loadLabel(packageManager).toString(),
                     packageName = activityInfo.packageName,
@@ -699,18 +742,21 @@ private fun AppTile(
     onClick: () -> Unit
 ) {
     val tileIcon = remember(app.packageName) {
+        val fallbackBitmap = app.icon.toBitmap(width = 96, height = 96)
         val adaptiveIcon = app.icon as? AdaptiveIconDrawable
         if (adaptiveIcon != null) {
+            val backgroundBitmap = adaptiveLayerBitmap(adaptiveIcon, foreground = false)
+            val foregroundBitmap = adaptiveLayerBitmap(adaptiveIcon, foreground = true)
             TileIconLayers(
-                background = adaptiveLayerBitmap(adaptiveIcon, foreground = false),
-                foreground = adaptiveLayerBitmap(adaptiveIcon, foreground = true),
-                fallback = app.icon.toBitmap(width = 96, height = 96).asImageBitmap()
+                tileColor = dominantColor(backgroundBitmap),
+                foreground = foregroundBitmap?.asImageBitmap(),
+                fallback = fallbackBitmap.asImageBitmap()
             )
         } else {
             TileIconLayers(
-                background = null,
+                tileColor = dominantColor(fallbackBitmap),
                 foreground = null,
-                fallback = app.icon.toBitmap(width = 96, height = 96).asImageBitmap()
+                fallback = fallbackBitmap.asImageBitmap()
             )
         }
     }
@@ -814,7 +860,7 @@ private fun AppTile(
                 translationY = launchTranslationY.value
                 cameraDistance = 24f * density
             }
-            .background(MetroAccent)
+            .background(tileIcon.tileColor)
             .then(
                 if (isSelected) {
                     Modifier.pointerInput(app.packageName) {
@@ -847,24 +893,10 @@ private fun AppTile(
                         cameraDistance = 18f * density
                     }
                 ) {
-                tileIcon.background?.let { backgroundBitmap ->
-                    Image(
-                        bitmap = backgroundBitmap,
-                        contentDescription = null,
-                        contentScale = ContentScale.FillBounds,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
                 BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(if (compact) 6.dp else 12.dp)
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    val foregroundSize = if (tileIcon.foreground != null) {
-                        maxHeight * 0.72f
-                    } else {
-                        if (compact) 40.dp else 64.dp
-                    }
+                    val foregroundSize = maxHeight * 0.92f
                     Image(
                         bitmap = tileIcon.foreground ?: tileIcon.fallback,
                         contentDescription = app.label,
@@ -879,7 +911,9 @@ private fun AppTile(
                         fontSize = if (compact) 9.sp else 14.sp,
                         maxLines = if (compact) 1 else 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.align(Alignment.BottomStart)
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(if (compact) 6.dp else 12.dp)
                     )
                 }
             }
