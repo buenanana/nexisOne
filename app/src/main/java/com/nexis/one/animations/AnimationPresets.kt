@@ -7,7 +7,7 @@ import androidx.compose.animation.core.tween
 /** Shared, reusable motion language for nexis One. */
 object MotionPresets {
     const val tileEntranceStartAngle = 55f
-    const val tileEntranceDurationMs = 420
+    const val tileEntranceDurationMs = 460
     const val tileRowStaggerMs = 32L
 
     const val tileFlipDurationMs = 760
@@ -22,6 +22,6 @@ object MotionPresets {
     fun tileEntrance() = tween<Float>(tileEntranceDurationMs, easing = LinearOutSlowInEasing)
     fun pageTurnstile() = tween<Float>(pageTurnstileDurationMs, easing = LinearOutSlowInEasing)
     fun tileFlip() = tween<Float>(tileFlipDurationMs, easing = FastOutLinearInEasing)
-    fun tileExit() = tween<Float>(220, easing = FastOutLinearInEasing)
-    fun tileSettle() = tween<Float>(220, easing = LinearOutSlowInEasing)
+    fun tileExit() = tween<Float>(280, easing = FastOutLinearInEasing)
+    fun tileSettle() = tween<Float>(260, easing = LinearOutSlowInEasing)
 }

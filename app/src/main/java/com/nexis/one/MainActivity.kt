@@ -828,11 +828,15 @@ private fun AppTile(
             .graphicsLayer {
                 scaleX = selectionScale * tileMotion.launchScale.value * tileMotion.pressScale.value
                 scaleY = selectionScale * tileMotion.launchScale.value * tileMotion.pressScale.value
+                rotationX = tileMotion.launchRotationX.value
                 rotationY = tileMotion.entranceRotation.value + tileMotion.launchRotation.value + tileMotion.pressTilt.value
+                rotationZ = tileMotion.entranceRotationZ.value + tileMotion.launchRotationZ.value
                 transformOrigin = TransformOrigin(0f, 0.5f)
                 alpha = tileMotion.entranceAlpha.value * tileMotion.launchAlpha.value
+                translationX = tileMotion.entranceTranslationX.value + tileMotion.launchTranslationX.value
                 translationY = tileMotion.launchTranslationY.value
-                cameraDistance = 24f * density
+                translationZ = tileMotion.launchTranslationZ.value
+                cameraDistance = 12f * density
             }
             .background(tileIcon.tileColor)
             .then(

@@ -4,14 +4,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.State
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -20,16 +18,22 @@ import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
 /**
- * Owns the animated values and lifecycle for a single Start-screen tile.
- * Kept separate from the tile's visual composable so motion can be tuned centrally.
+ * Motion state for one Start tile. Visual transforms stay in AppTile;
+ * animation timing and choreography live here.
  */
 class TileMotionState internal constructor(
     val entranceRotation: Animatable<Float, *>,
+    val entranceRotationZ: Animatable<Float, *>,
+    val entranceTranslationX: Animatable<Float, *>,
     val entranceAlpha: Animatable<Float, *>,
     val launchRotation: Animatable<Float, *>,
+    val launchRotationX: Animatable<Float, *>,
+    val launchRotationZ: Animatable<Float, *>,
     val launchAlpha: Animatable<Float, *>,
     val launchScale: Animatable<Float, *>,
+    val launchTranslationX: Animatable<Float, *>,
     val launchTranslationY: Animatable<Float, *>,
+    val launchTranslationZ: Animatable<Float, *>,
     val flipRotation: State<Float>,
     val pressScale: State<Float>,
     val pressTilt: State<Float>,
@@ -47,12 +51,26 @@ fun rememberTileMotionState(
     isLaunchTarget: Boolean,
     flipEnabled: Boolean
 ): TileMotionState {
+    val density = LocalDensity.current
+    val entranceDistanceX = with(density) { 44.dp.toPx() }
+    val exitDistanceX = with(density) { 46.dp.toPx() }
+    val exitDistanceY = with(density) { 22.dp.toPx() }
+    val depthDistance = with(density) { 96.dp.toPx() }
+
     val entranceRotation = remember(appKey) { Animatable(MotionPresets.tileEntranceStartAngle) }
+    val entranceRotationZ = remember(appKey) { Animatable(-9f) }
+    val entranceTranslationX = remember(appKey) { Animatable(-entranceDistanceX) }
     val entranceAlpha = remember(appKey) { Animatable(0f) }
+
     val launchRotation = remember(appKey) { Animatable(0f) }
+    val launchRotationX = remember(appKey) { Animatable(0f) }
+    val launchRotationZ = remember(appKey) { Animatable(0f) }
     val launchAlpha = remember(appKey) { Animatable(1f) }
     val launchScale = remember(appKey) { Animatable(1f) }
+    val launchTranslationX = remember(appKey) { Animatable(0f) }
     val launchTranslationY = remember(appKey) { Animatable(0f) }
+    val launchTranslationZ = remember(appKey) { Animatable(0f) }
+
     val interactionSource = remember(appKey) { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale = animateFloatAsState(
@@ -65,7 +83,7 @@ fun rememberTileMotionState(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "tile-press-tilt"
     )
-    val exitDistanceY = with(LocalDensity.current) { 24.dp.toPx() }
+
     val exitDirection = if (appKey.hashCode() % 2 == 0) 1f else -1f
     val exitTilt = if (appKey.hashCode() % 3 == 0) 1f else -1f
 
@@ -74,41 +92,63 @@ fun rememberTileMotionState(
             delay(exitStaggerMs)
             launch { launchAlpha.animateTo(1f, MotionPresets.tileSettle()) }
             launch { launchScale.animateTo(1f, MotionPresets.tileSettle()) }
+            launch { launchTranslationX.animateTo(0f, MotionPresets.tileSettle()) }
             launch { launchTranslationY.animateTo(0f, MotionPresets.tileSettle()) }
+            launch { launchTranslationZ.animateTo(0f, MotionPresets.tileSettle()) }
+            launch { launchRotationX.animateTo(0f, MotionPresets.tileSettle()) }
+            launch { launchRotationZ.animateTo(0f, MotionPresets.tileSettle()) }
             launchRotation.animateTo(0f, MotionPresets.tileSettle())
         } else {
             launchRotation.snapTo(0f)
+            launchRotationX.snapTo(0f)
+            launchRotationZ.snapTo(0f)
             launchAlpha.snapTo(1f)
             launchScale.snapTo(1f)
+            launchTranslationX.snapTo(0f)
             launchTranslationY.snapTo(0f)
+            launchTranslationZ.snapTo(0f)
         }
     }
 
     LaunchedEffect(exitAnimationKey) {
         if (exitAnimationKey > 0) {
             launchRotation.snapTo(0f)
+            launchRotationX.snapTo(0f)
+            launchRotationZ.snapTo(0f)
             launchAlpha.snapTo(1f)
             launchScale.snapTo(1f)
+            launchTranslationX.snapTo(0f)
             launchTranslationY.snapTo(0f)
+            launchTranslationZ.snapTo(0f)
             delay(exitStaggerMs)
-            launch { launchAlpha.animateTo(0f, MotionPresets.tileExit()) }
             if (isLaunchTarget) {
-                launch { launchScale.animateTo(1.28f, MotionPresets.tileExit()) }
-                launch { launchTranslationY.animateTo(-exitDistanceY * 0.55f, MotionPresets.tileExit()) }
-                launchRotation.animateTo(-12f, MotionPresets.tileExit())
+                launch { launchAlpha.animateTo(0.18f, MotionPresets.tileExit()) }
+                launch { launchScale.animateTo(1.42f, MotionPresets.tileExit()) }
+                launch { launchTranslationZ.animateTo(depthDistance, MotionPresets.tileExit()) }
+                launch { launchRotationX.animateTo(-7f, MotionPresets.tileExit()) }
+                launchRotation.animateTo(-22f, MotionPresets.tileExit())
             } else {
-                launch { launchScale.animateTo(0.78f, MotionPresets.tileExit()) }
+                launch { launchAlpha.animateTo(0f, MotionPresets.tileExit()) }
+                launch { launchScale.animateTo(0.68f, MotionPresets.tileExit()) }
+                launch { launchTranslationX.animateTo(exitDistanceX * exitDirection, MotionPresets.tileExit()) }
                 launch { launchTranslationY.animateTo(exitDistanceY * exitTilt, MotionPresets.tileExit()) }
-                launchRotation.animateTo(96f * exitDirection, MotionPresets.tileExit())
+                launch { launchTranslationZ.animateTo(-depthDistance, MotionPresets.tileExit()) }
+                launch { launchRotationX.animateTo(10f * exitTilt, MotionPresets.tileExit()) }
+                launch { launchRotationZ.animateTo(11f * exitDirection, MotionPresets.tileExit()) }
+                launchRotation.animateTo(84f * exitDirection, MotionPresets.tileExit())
             }
         }
     }
 
     LaunchedEffect(entranceKey, appKey, entranceStaggerMs) {
         entranceRotation.snapTo(MotionPresets.tileEntranceStartAngle)
+        entranceRotationZ.snapTo(-9f)
+        entranceTranslationX.snapTo(-entranceDistanceX)
         entranceAlpha.snapTo(0f)
         delay(entranceStaggerMs)
         launch { entranceAlpha.animateTo(1f, MotionPresets.tileEntrance()) }
+        launch { entranceTranslationX.animateTo(0f, MotionPresets.tileEntrance()) }
+        launch { entranceRotationZ.animateTo(0f, MotionPresets.tileEntrance()) }
         entranceRotation.animateTo(0f, MotionPresets.tileEntrance())
     }
 
@@ -132,7 +172,9 @@ fun rememberTileMotionState(
     )
 
     return TileMotionState(
-        entranceRotation, entranceAlpha, launchRotation, launchAlpha, launchScale,
-        launchTranslationY, flipRotation, pressScale, pressTilt, interactionSource
+        entranceRotation, entranceRotationZ, entranceTranslationX, entranceAlpha,
+        launchRotation, launchRotationX, launchRotationZ, launchAlpha, launchScale,
+        launchTranslationX, launchTranslationY, launchTranslationZ,
+        flipRotation, pressScale, pressTilt, interactionSource
     )
 }
