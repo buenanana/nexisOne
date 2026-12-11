@@ -835,7 +835,7 @@ private fun AppTile(
                 alpha = tileMotion.entranceAlpha.value * tileMotion.launchAlpha.value
                 translationX = tileMotion.entranceTranslationX.value + tileMotion.launchTranslationX.value
                 translationY = tileMotion.launchTranslationY.value
-                translationZ = tileMotion.launchTranslationZ.value
+                shadowElevation = tileMotion.launchTranslationZ.value
                 cameraDistance = 12f * density
             }
             .background(tileIcon.tileColor)
