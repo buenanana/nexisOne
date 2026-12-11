@@ -882,20 +882,8 @@ private fun AppListScreen(
     val groupedApps = remember(filteredApps) {
         filteredApps.groupBy { app ->
             val first = app.label.firstOrNull()
-            when {
-                first?.isLetter() == true -> first.lowercaseChar().toString()
-                first?.isDigit() == true -> first.toString()
-                else -> "#"
-            }
-        }.toSortedMap(
-            compareBy<String> {
-                when {
-                    it.firstOrNull()?.isDigit() == true -> 0
-                    it == "#" -> 2
-                    else -> 1
-                }
-            }.thenBy { it }
-        )
+            if (first?.isLetter() == true) first.lowercaseChar().toString() else "#"
+        }.toSortedMap()
     }
     val sectionIndices = remember(groupedApps) {
         buildMap {
@@ -906,8 +894,7 @@ private fun AppListScreen(
             }
         }
     }
-    val alphabet = ('0'..'9').map { it.toString() } +
-        ('a'..'z').map { it.toString() } + "#"
+    val alphabet = ('a'..'z').map { it.toString() } + "#"
 
     Column(
         modifier = Modifier
