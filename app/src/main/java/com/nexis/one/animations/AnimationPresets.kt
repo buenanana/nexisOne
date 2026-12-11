@@ -2,12 +2,13 @@ package com.nexis.one.animations
 
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 
 /** Shared, reusable motion language for nexis One. */
 object MotionPresets {
-    const val tileEntranceStartAngle = 18f
-    const val tileEntranceDurationMs = 380
+    const val tileTurnstileStartAngle = -70f
+    const val tileEntranceDurationMs = 460
     const val tileRowStaggerMs = 32L
 
     const val tileFlipDurationMs = 760
@@ -19,7 +20,9 @@ object MotionPresets {
     const val tilePressScale = 0.965f
     const val tilePressTiltDegrees = 6f
 
-    fun tileEntrance() = tween<Float>(tileEntranceDurationMs, easing = LinearOutSlowInEasing)
+    private val lumiaEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+    fun tileEntrance() = tween<Float>(tileEntranceDurationMs, easing = lumiaEasing)
+    fun tileTurnstileOut() = tween<Float>(170, easing = CubicBezierEasing(0.7f, 0f, 0.84f, 0f))
     fun pageTurnstile() = tween<Float>(pageTurnstileDurationMs, easing = LinearOutSlowInEasing)
     fun tileFlip() = tween<Float>(tileFlipDurationMs, easing = FastOutLinearInEasing)
     fun tileExit() = tween<Float>(280, easing = FastOutLinearInEasing)

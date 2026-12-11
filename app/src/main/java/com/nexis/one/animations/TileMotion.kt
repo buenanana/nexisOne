@@ -52,12 +52,11 @@ fun rememberTileMotionState(
     flipEnabled: Boolean
 ): TileMotionState {
     val density = LocalDensity.current
-    val entranceDistanceX = with(density) { 12.dp.toPx() }
-    val depthDistance = with(density) { 12.dp.toPx() }
+    val depthDistance = with(density) { 8.dp.toPx() }
 
-    val entranceRotation = remember(appKey) { Animatable(MotionPresets.tileEntranceStartAngle) }
-    val entranceRotationZ = remember(appKey) { Animatable(-2f) }
-    val entranceTranslationX = remember(appKey) { Animatable(-entranceDistanceX) }
+    val entranceRotation = remember(appKey) { Animatable(MotionPresets.tileTurnstileStartAngle) }
+    val entranceRotationZ = remember(appKey) { Animatable(0f) }
+    val entranceTranslationX = remember(appKey) { Animatable(0f) }
     val entranceAlpha = remember(appKey) { Animatable(0f) }
 
     val launchRotation = remember(appKey) { Animatable(0f) }
@@ -117,14 +116,13 @@ fun rememberTileMotionState(
             launchTranslationZ.snapTo(0f)
             delay(exitStaggerMs)
             if (isLaunchTarget) {
-                launch { launchAlpha.animateTo(0.82f, MotionPresets.tileExit()) }
-                launch { launchScale.animateTo(1.12f, MotionPresets.tileExit()) }
-                launch { launchTranslationZ.animateTo(depthDistance, MotionPresets.tileExit()) }
-                launch { launchRotationX.animateTo(-2f, MotionPresets.tileExit()) }
-                launchRotation.animateTo(-7f, MotionPresets.tileExit())
+                launch { launchAlpha.animateTo(0.42f, MotionPresets.tileTurnstileOut()) }
+                launch { launchScale.animateTo(1.025f, MotionPresets.tileTurnstileOut()) }
+                launch { launchTranslationZ.animateTo(depthDistance, MotionPresets.tileTurnstileOut()) }
+                launchRotation.animateTo(-70f, MotionPresets.tileTurnstileOut())
             } else {
-                launch { launchAlpha.animateTo(0.55f, MotionPresets.tileExit()) }
-                launch { launchScale.animateTo(0.97f, MotionPresets.tileExit()) }
+                launch { launchAlpha.animateTo(0.08f, MotionPresets.tileExit()) }
+                launch { launchScale.animateTo(0.96f, MotionPresets.tileExit()) }
                 launch { launchTranslationZ.animateTo(0f, MotionPresets.tileExit()) }
                 launch { launchRotationX.animateTo(0f, MotionPresets.tileExit()) }
                 launch { launchRotationZ.animateTo(0f, MotionPresets.tileExit()) }
@@ -134,14 +132,12 @@ fun rememberTileMotionState(
     }
 
     LaunchedEffect(entranceKey, appKey, entranceStaggerMs) {
-        entranceRotation.snapTo(MotionPresets.tileEntranceStartAngle)
-        entranceRotationZ.snapTo(-9f)
-        entranceTranslationX.snapTo(-entranceDistanceX)
+        entranceRotation.snapTo(MotionPresets.tileTurnstileStartAngle)
+        entranceRotationZ.snapTo(0f)
+        entranceTranslationX.snapTo(0f)
         entranceAlpha.snapTo(0f)
         delay(entranceStaggerMs)
         launch { entranceAlpha.animateTo(1f, MotionPresets.tileEntrance()) }
-        launch { entranceTranslationX.animateTo(0f, MotionPresets.tileEntrance()) }
-        launch { entranceRotationZ.animateTo(0f, MotionPresets.tileEntrance()) }
         entranceRotation.animateTo(0f, MotionPresets.tileEntrance())
     }
 
