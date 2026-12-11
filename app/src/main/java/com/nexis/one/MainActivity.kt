@@ -508,6 +508,7 @@ private fun StartScreen(
                                 tileSize = tile.size,
                                 entranceKey = entranceKey,
                                 exitAnimationKey = launchAnimationKey,
+                                launchTargetPackage = launchTargetPackage,
                                 resetKey = resetKey,
                                 exitStaggerMs = if (tile.packageName == launchTargetPackage) {
                                     lastTileRow * 28L + 90L
@@ -648,6 +649,7 @@ private fun AppTile(
     tileSize: TileSize,
     entranceKey: Int,
     exitAnimationKey: Int = 0,
+    launchTargetPackage: String? = null,
     resetKey: Int = 0,
     exitStaggerMs: Long = 0L,
     modifier: Modifier = Modifier,
