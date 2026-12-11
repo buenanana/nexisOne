@@ -22,4 +22,6 @@ object MotionPresets {
     fun tileEntrance() = tween<Float>(tileEntranceDurationMs, easing = LinearOutSlowInEasing)
     fun pageTurnstile() = tween<Float>(pageTurnstileDurationMs, easing = LinearOutSlowInEasing)
     fun tileFlip() = tween<Float>(tileFlipDurationMs, easing = FastOutLinearInEasing)
+    fun tileExit() = tween<Float>(220, easing = FastOutLinearInEasing)
+    fun tileSettle() = tween<Float>(220, easing = LinearOutSlowInEasing)
 }

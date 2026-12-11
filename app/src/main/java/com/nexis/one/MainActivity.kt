@@ -805,107 +805,31 @@ private fun AppTile(
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
-    val entranceRotation = remember(app.packageName) { Animatable(24f) }
-    val entranceAlpha = remember(app.packageName) { Animatable(0f) }
-    val launchRotation = remember(app.packageName) { Animatable(0f) }
-    val launchAlpha = remember(app.packageName) { Animatable(1f) }
-    val launchScale = remember(app.packageName) { Animatable(1f) }
-    val launchTranslationX = remember(app.packageName) { Animatable(0f) }
-    val launchTranslationY = remember(app.packageName) { Animatable(0f) }
-    val exitDistanceX = with(LocalDensity.current) { 28.dp.toPx() }
-    val exitDistanceY = with(LocalDensity.current) { 24.dp.toPx() }
-    val exitDirection = if (app.packageName.hashCode() % 2 == 0) 1f else -1f
-    val exitTilt = if (app.packageName.hashCode() % 3 == 0) 1f else -1f
-    val isLaunchTarget = app.packageName == launchTargetPackage
-    LaunchedEffect(resetKey) {
-        if (exitAnimationKey > 0) {
-            delay(exitStaggerMs)
-            launch { launchAlpha.animateTo(1f, animationSpec = tween(220, easing = LinearOutSlowInEasing)) }
-            launch { launchScale.animateTo(1f, animationSpec = tween(220, easing = LinearOutSlowInEasing)) }
-            launch { launchTranslationX.animateTo(0f, animationSpec = tween(220, easing = LinearOutSlowInEasing)) }
-            launch { launchTranslationY.animateTo(0f, animationSpec = tween(220, easing = LinearOutSlowInEasing)) }
-            launchRotation.animateTo(0f, animationSpec = tween(220, easing = LinearOutSlowInEasing))
-        } else {
-            launchRotation.snapTo(0f)
-            launchAlpha.snapTo(1f)
-            launchScale.snapTo(1f)
-            launchTranslationX.snapTo(0f)
-            launchTranslationY.snapTo(0f)
-        }
-    }
-    LaunchedEffect(exitAnimationKey) {
-        if (exitAnimationKey > 0) {
-            launchRotation.snapTo(0f)
-            launchAlpha.snapTo(1f)
-            launchScale.snapTo(1f)
-            launchTranslationX.snapTo(0f)
-            launchTranslationY.snapTo(0f)
-            delay(exitStaggerMs)
-            val duration = 220
-            launch { launchAlpha.animateTo(0f, animationSpec = tween(duration, easing = FastOutLinearInEasing)) }
-            if (isLaunchTarget) {
-                launch { launchScale.animateTo(1.28f, animationSpec = tween(duration, easing = FastOutLinearInEasing)) }
-                launch { launchTranslationY.animateTo(-exitDistanceY * 0.55f, animationSpec = tween(duration, easing = FastOutLinearInEasing)) }
-                launchRotation.animateTo(-12f, animationSpec = tween(duration, easing = FastOutLinearInEasing))
-            } else {
-                launch { launchScale.animateTo(0.78f, animationSpec = tween(duration, easing = FastOutLinearInEasing)) }
-                launch { launchTranslationX.animateTo(exitDistanceX * exitDirection, animationSpec = tween(duration, easing = FastOutLinearInEasing)) }
-                launch { launchTranslationY.animateTo(exitDistanceY * exitTilt, animationSpec = tween(duration, easing = FastOutLinearInEasing)) }
-                launchRotation.animateTo(96f * exitDirection, animationSpec = tween(duration, easing = FastOutLinearInEasing))
-            }
-        }
-    }
-    LaunchedEffect(entranceKey, app.packageName, entranceStaggerMs) {
-        entranceRotation.snapTo(MotionPresets.tileEntranceStartAngle)
-        entranceAlpha.snapTo(0f)
-        delay(entranceStaggerMs)
-        launch {
-            entranceAlpha.animateTo(
-                1f,
-                animationSpec = MotionPresets.pageTurnstile()
-            )
-        }
-        entranceRotation.animateTo(
-            0f,
-            animationSpec = MotionPresets.pageTurnstile()
-        )
-    }
+    val tileMotion = rememberTileMotionState(
+        appKey = app.packageName,
+        entranceKey = entranceKey,
+        entranceStaggerMs = entranceStaggerMs,
+        exitAnimationKey = exitAnimationKey,
+        resetKey = resetKey,
+        exitStaggerMs = exitStaggerMs,
+        isLaunchTarget = isLaunchTarget,
+        flipEnabled = !compact && !isEditing
+    )
     val selectionScale by animateFloatAsState(
         targetValue = if (isSelected) 1.035f else 1f,
         animationSpec = tween(180),
         label = "tile-selection-scale"
     )
-    var showingBack by remember(app.packageName) { mutableStateOf(false) }
-    val flipEnabled = !compact && !isEditing
-
-    LaunchedEffect(app.packageName, tileSize, isEditing) {
-        if (!flipEnabled) {
-            showingBack = false
-        } else {
-            val stagger = app.packageName.hashCode().toLong().absoluteValue % MotionPresets.flipStaggerRangeMs
-            delay(MotionPresets.flipInitialDelayMs + stagger)
-            while (true) {
-                showingBack = !showingBack
-                delay(MotionPresets.flipIntervalMs + stagger / 2L)
-            }
-        }
-    }
-
-    val flipRotation by animateFloatAsState(
-        targetValue = if (showingBack) 180f else 0f,
-        animationSpec = MotionPresets.tileFlip(),
-        label = "tile-3d-flip"
-    )
 
     Box(
         modifier = modifier
             .graphicsLayer {
-                scaleX = selectionScale * launchScale.value
-                scaleY = selectionScale * launchScale.value
-                rotationY = entranceRotation.value + launchRotation.value
+                scaleX = selectionScale * tileMotion.launchScale.value * tileMotion.pressScale.value
+                scaleY = selectionScale * tileMotion.launchScale.value * tileMotion.pressScale.value
+                rotationY = tileMotion.entranceRotation.value + tileMotion.launchRotation.value + tileMotion.pressTilt.value
                 transformOrigin = TransformOrigin(0f, 0.5f)
-                alpha = entranceAlpha.value * launchAlpha.value
-                translationY = launchTranslationY.value
+                alpha = tileMotion.entranceAlpha.value * tileMotion.launchAlpha.value
+                translationY = tileMotion.launchTranslationY.value
                 cameraDistance = 24f * density
             }
             .background(tileIcon.tileColor)
@@ -924,6 +848,8 @@ private fun AppTile(
                     }
                 } else {
                     Modifier.combinedClickable(
+                        interactionSource = tileMotion.interactionSource,
+                        indication = null,
                         onClick = {
                             if (isEditing) onExitEditMode() else onClick()
                         },
