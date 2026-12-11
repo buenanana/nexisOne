@@ -896,7 +896,7 @@ private fun AppTile(
                 BoxWithConstraints(
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    val foregroundSize = maxHeight * 0.92f
+                    val foregroundSize = maxHeight * 0.82f
                     Image(
                         bitmap = tileIcon.foreground ?: tileIcon.fallback,
                         contentDescription = app.label,
