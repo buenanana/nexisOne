@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -80,6 +81,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
@@ -133,6 +136,12 @@ private data class TileBand(
 private data class TileBounds(
     val offset: Offset,
     val size: IntSize
+)
+
+private data class TileIconLayers(
+    val background: ImageBitmap?,
+    val foreground: ImageBitmap?,
+    val fallback: ImageBitmap
 )
 
 private fun buildTileBands(tiles: List<PinnedTile>): List<TileBand> {
@@ -663,8 +672,21 @@ private fun AppTile(
     onExitEditMode: () -> Unit,
     onClick: () -> Unit
 ) {
-    val iconBitmap = remember(app.packageName) {
-        app.icon.toBitmap(width = 96, height = 96).asImageBitmap()
+    val tileIcon = remember(app.packageName) {
+        val adaptiveIcon = app.icon as? AdaptiveIconDrawable
+        if (adaptiveIcon != null) {
+            TileIconLayers(
+                background = adaptiveIcon.background?.toBitmap(width = 96, height = 96)?.asImageBitmap(),
+                foreground = adaptiveIcon.foreground?.toBitmap(width = 96, height = 96)?.asImageBitmap(),
+                fallback = app.icon.toBitmap(width = 96, height = 96).asImageBitmap()
+            )
+        } else {
+            TileIconLayers(
+                background = null,
+                foreground = null,
+                fallback = app.icon.toBitmap(width = 96, height = 96).asImageBitmap()
+            )
+        }
     }
     val compact = tileSize == TileSize.SMALL
     val currentOnDragStart by rememberUpdatedState(onDragStart)
@@ -800,8 +822,16 @@ private fun AppTile(
                     }
                     .padding(if (compact) 6.dp else 12.dp)
             ) {
+                tileIcon.background?.let { backgroundBitmap ->
+                    Image(
+                        bitmap = backgroundBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Image(
-                    bitmap = iconBitmap,
+                    bitmap = tileIcon.foreground ?: tileIcon.fallback,
                     contentDescription = app.label,
                     modifier = Modifier
                         .size(if (compact) 40.dp else 64.dp)
