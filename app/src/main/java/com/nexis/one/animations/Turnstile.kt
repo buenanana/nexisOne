@@ -44,7 +44,7 @@ data class TurnstilePose(
     val alpha: Float = 1f
 )
 
-private enum class TurnstilePhase { IDLE, OUT, IN }
+internal enum class TurnstilePhase { IDLE, OUT, IN }
 
 /**
  * Windows Phone-style turnstile timing and geometry.
