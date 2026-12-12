@@ -51,7 +51,7 @@ internal object NotificationTileState {
             val title = readable(
                 extras.getCharSequence(Notification.EXTRA_TITLE)
                     ?: extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
-            ).ifBlank { null }
+            ).takeIf { it.isNotBlank() }
 
             val inboxLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
                 ?.map(::readable)

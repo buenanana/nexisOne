@@ -15,8 +15,8 @@ android {
         applicationId = "com.nexis.one"
         minSdk = 29
         targetSdk = 36
-        versionCode = 71
-        versionName = "0.7.27"
+        versionCode = 72
+        versionName = "0.7.28"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
