@@ -264,6 +264,11 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         windowHasFocus = hasFocus
+        Toast.makeText(
+            this,
+            if (hasFocus) "nexis One: window focus gained" else "nexis One: window focus lost",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -390,12 +395,25 @@ private fun LauncherShell(
         currentPage = 0
     }
     LaunchedEffect(activityResumeCount, windowHasFocus) {
+        Toast.makeText(
+            context,
+            "return check: away=${turnstileState.away}, focus=$windowHasFocus",
+            Toast.LENGTH_SHORT
+        ).show()
+
         if (turnstileState.away && windowHasFocus) {
             val expectedResume = activityResumeCount
             // Wait for the resumed window to regain focus and present its first Compose frames.
             withFrameNanos { it }
             withFrameNanos { it }
-            if (activityResumeCount == expectedResume && windowHasFocus && turnstileState.away) {
+            val stillEligible = activityResumeCount == expectedResume &&
+                windowHasFocus && turnstileState.away
+            Toast.makeText(
+                context,
+                "return check after frames: away=${turnstileState.away}, focus=$windowHasFocus, eligible=$stillEligible",
+                Toast.LENGTH_SHORT
+            ).show()
+            if (stillEligible) {
                 Toast.makeText(context, "nexis One: return animation starting", Toast.LENGTH_SHORT).show()
                 turnstileState.enter()
             }
