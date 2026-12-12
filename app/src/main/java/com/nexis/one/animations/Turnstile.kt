@@ -74,7 +74,7 @@ private object TurnstileMotion {
 
     fun pose(progress: Float, leaving: Boolean): TurnstilePose {
         val amount = away(progress, leaving)
-        val direction = if (leaving) MAX_DEGREES else -MAX_DEGREES
+        val direction = if (leaving) -MAX_DEGREES else MAX_DEGREES
         return TurnstilePose(rotationY = direction * amount, alpha = 1f - amount)
     }
 
