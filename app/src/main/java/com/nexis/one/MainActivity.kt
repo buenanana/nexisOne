@@ -112,7 +112,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.launch
 
-private val StartBackground = Color(0xFF101010)
+private val StartBackground = Color(0xFF000000)
 private val MetroAccent = Color(0xFF00ABA9)
 private val SecondaryText = Color(0xFFBDBDBD)
 private const val PREFERENCES_NAME = "nexis_one_launcher"
