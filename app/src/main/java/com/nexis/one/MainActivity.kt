@@ -2,6 +2,8 @@ package com.nexis.one
 
 import com.nexis.one.animations.MotionPresets
 import com.nexis.one.animations.rememberTileMotionState
+import com.nexis.one.animations.TurnstileState
+import com.nexis.one.animations.turnstile
 
 import android.app.ActivityOptions
 import android.content.ComponentName
@@ -101,6 +103,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import org.json.JSONArray
@@ -366,8 +369,13 @@ private fun LauncherShell(
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
     var startScreenEntrance by remember { mutableIntStateOf(0) }
+    val turnstileState = remember { TurnstileState() }
     LaunchedEffect(activityResumeCount) {
-        if (currentPage == 0) startScreenEntrance++
+        if (turnstileState.away) {
+            turnstileState.enter()
+        } else if (currentPage == 0) {
+            startScreenEntrance++
+        }
         currentPage = 0
     }
     LaunchedEffect(currentPage) {
@@ -486,6 +494,7 @@ private fun LauncherShell(
                         appsByPackage = appByPackage,
                         entranceKey = startScreenEntrance,
                         resetKey = activityResumeCount,
+                        turnstileState = turnstileState,
                         onLaunchApp = onLaunchApp,
                         onUnpinTile = ::unpinTile,
                         onResizeTile = ::resizeTile,
@@ -531,6 +540,7 @@ private fun StartScreen(
     appsByPackage: Map<String, LauncherApp>,
     entranceKey: Int,
     resetKey: Int,
+    turnstileState: TurnstileState,
     onLaunchApp: (LauncherApp, TileBounds?) -> Unit,
     onUnpinTile: (PinnedTile) -> Unit,
     onResizeTile: (PinnedTile) -> Unit,
@@ -552,21 +562,24 @@ private fun StartScreen(
         }.toMap()
     }
     val tileRows = tilePlacements
-    val lastTileRow = tileRows.values.maxOrNull() ?: 0
     val tileBounds = remember { mutableStateMapOf<String, TileBounds>() }
     val listState = rememberLazyListState()
-    var launchAnimationKey by remember { mutableIntStateOf(0) }
-    var launchTargetPackage by remember { mutableStateOf<String?>(null) }
     var isLaunchingApp by remember { mutableStateOf(false) }
     val launchScope = rememberCoroutineScope()
 
     fun launchWithTransition(app: LauncherApp, origin: TileBounds?) {
-        if (isLaunchingApp) return
+        if (isLaunchingApp || turnstileState.busy) return
         isLaunchingApp = true
-        launchTargetPackage = app.packageName
-        launchAnimationKey++
+        val tappedBounds = origin?.let {
+            Rect(
+                it.offset.x,
+                it.offset.y,
+                it.offset.x + it.size.width,
+                it.offset.y + it.size.height
+            )
+        }
         launchScope.launch {
-            delay(lastTileRow * 24L + 730L)
+            turnstileState.exit(tappedBounds)
             onLaunchApp(app, origin)
             isLaunchingApp = false
         }
@@ -614,6 +627,7 @@ private fun StartScreen(
                                 )
                                 .width(tileWidth)
                                 .height(tileHeight)
+                                .turnstile(turnstileState, tile.packageName)
                                 .onGloballyPositioned { coordinates ->
                                     val position = coordinates.positionInRoot()
                                     tileBounds[tile.packageName] = TileBounds(
@@ -627,14 +641,7 @@ private fun StartScreen(
                                 tileSize = tile.size,
                                 entranceKey = entranceKey,
                                 entranceStaggerMs = (tileRows[tile.packageName] ?: 0) * 32L,
-                                exitAnimationKey = launchAnimationKey,
-                                launchTargetPackage = launchTargetPackage,
                                 resetKey = resetKey,
-                                exitStaggerMs = if (tile.packageName == launchTargetPackage) {
-                                    lastTileRow * 24L + 470L
-                                } else {
-                                    ((lastTileRow - (tileRows[tile.packageName] ?: 0)).coerceAtLeast(0) * 24L) + 18L
-                                },
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
