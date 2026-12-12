@@ -89,6 +89,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -369,14 +370,31 @@ private fun LauncherShell(
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
     var startScreenEntrance by remember { mutableIntStateOf(0) }
+    var startScreenLayoutResume by remember { mutableIntStateOf(-1) }
+    var pendingReturnResume by remember { mutableIntStateOf(-1) }
     val turnstileState = remember { TurnstileState() }
     LaunchedEffect(activityResumeCount) {
         if (turnstileState.away) {
-            turnstileState.enter()
+            pendingReturnResume = activityResumeCount
+            currentPage = 0
         } else if (currentPage == 0) {
             startScreenEntrance++
         }
         currentPage = 0
+    }
+    LaunchedEffect(pendingReturnResume, startScreenLayoutResume) {
+        val expectedResume = pendingReturnResume
+        if (expectedResume >= 0 && startScreenLayoutResume == expectedResume) {
+            // Let Compose finish laying out and drawing the Start tiles before animating them.
+            withFrameNanos { it }
+            withFrameNanos { it }
+            if (pendingReturnResume == expectedResume &&
+                activityResumeCount == expectedResume && turnstileState.away
+            ) {
+                turnstileState.enter()
+            }
+            if (pendingReturnResume == expectedResume) pendingReturnResume = -1
+        }
     }
     LaunchedEffect(currentPage) {
         if (currentPage == 0) startScreenEntrance++
@@ -495,6 +513,7 @@ private fun LauncherShell(
                         entranceKey = startScreenEntrance,
                         resetKey = activityResumeCount,
                         turnstileState = turnstileState,
+                        onStartScreenLayout = { startScreenLayoutResume = activityResumeCount },
                         onLaunchApp = onLaunchApp,
                         onUnpinTile = ::unpinTile,
                         onResizeTile = ::resizeTile,
@@ -541,6 +560,7 @@ private fun StartScreen(
     entranceKey: Int,
     resetKey: Int,
     turnstileState: TurnstileState,
+    onStartScreenLayout: () -> Unit,
     onLaunchApp: (LauncherApp, TileBounds?) -> Unit,
     onUnpinTile: (PinnedTile) -> Unit,
     onResizeTile: (PinnedTile) -> Unit,
@@ -599,6 +619,7 @@ private fun StartScreen(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { onStartScreenLayout() }
             .padding(horizontal = 18.dp)
             .clickable(enabled = isEditing) { exitEditing() },
         contentPadding = PaddingValues(top = 34.dp, bottom = 52.dp),
