@@ -1000,7 +1000,7 @@ private fun AppTile(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(
-                        text = notificationContent?.title?.ifBlank { app.label } ?: app.label,
+                        text = notificationContent?.title?.takeIf { it.isNotBlank() } ?: app.label,
                         color = Color.White,
                         fontSize = if (tileSize == TileSize.WIDE) 16.sp else 13.sp,
                         fontWeight = FontWeight.Medium,
@@ -1008,7 +1008,7 @@ private fun AppTile(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = notificationContent?.text?.ifBlank { "New notification" } ?: "New notification",
+                        text = notificationContent?.text?.takeIf { it.isNotBlank() } ?: "Open app to view",
                         color = Color.White.copy(alpha = 0.9f),
                         fontSize = if (tileSize == TileSize.WIDE) 13.sp else 11.sp,
                         maxLines = if (tileSize == TileSize.WIDE) 3 else 2,
