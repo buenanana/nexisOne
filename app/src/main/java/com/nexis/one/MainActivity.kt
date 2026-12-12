@@ -252,10 +252,16 @@ private fun buildTileBands(tiles: List<PinnedTile>): List<TileBand> {
 
 class MainActivity : ComponentActivity() {
     private var resumeCount by mutableIntStateOf(0)
+    private var windowHasFocus by mutableStateOf(false)
 
     override fun onResume() {
         super.onResume()
         resumeCount++
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        windowHasFocus = hasFocus
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -275,6 +281,7 @@ class MainActivity : ComponentActivity() {
                         apps = launcherApps,
                         initialPinnedTiles = initialPinnedTiles,
                         activityResumeCount = resumeCount,
+                        windowHasFocus = windowHasFocus,
                         onLaunchApp = ::launchApp
                     )
                 }
@@ -366,34 +373,29 @@ private fun LauncherShell(
     apps: List<LauncherApp>,
     initialPinnedTiles: List<PinnedTile>,
     activityResumeCount: Int,
+    windowHasFocus: Boolean,
     onLaunchApp: (LauncherApp, TileBounds?) -> Unit
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
     var startScreenEntrance by remember { mutableIntStateOf(0) }
-    var startScreenLayoutResume by remember { mutableIntStateOf(-1) }
-    var pendingReturnResume by remember { mutableIntStateOf(-1) }
     val turnstileState = remember { TurnstileState() }
     LaunchedEffect(activityResumeCount) {
         if (turnstileState.away) {
-            pendingReturnResume = activityResumeCount
             currentPage = 0
         } else if (currentPage == 0) {
             startScreenEntrance++
         }
         currentPage = 0
     }
-    LaunchedEffect(pendingReturnResume, startScreenLayoutResume) {
-        val expectedResume = pendingReturnResume
-        if (expectedResume >= 0 && startScreenLayoutResume == expectedResume) {
-            // Let Compose finish laying out and drawing the Start tiles before animating them.
+    LaunchedEffect(activityResumeCount, windowHasFocus) {
+        if (turnstileState.away && windowHasFocus) {
+            val expectedResume = activityResumeCount
+            // Wait for the resumed window to regain focus and present its first Compose frames.
             withFrameNanos { it }
             withFrameNanos { it }
-            if (pendingReturnResume == expectedResume &&
-                activityResumeCount == expectedResume && turnstileState.away
-            ) {
+            if (activityResumeCount == expectedResume && windowHasFocus && turnstileState.away) {
                 turnstileState.enter()
             }
-            if (pendingReturnResume == expectedResume) pendingReturnResume = -1
         }
     }
     LaunchedEffect(currentPage) {
@@ -513,7 +515,6 @@ private fun LauncherShell(
                         entranceKey = startScreenEntrance,
                         resetKey = activityResumeCount,
                         turnstileState = turnstileState,
-                        onStartScreenLayout = { startScreenLayoutResume = activityResumeCount },
                         onLaunchApp = onLaunchApp,
                         onUnpinTile = ::unpinTile,
                         onResizeTile = ::resizeTile,
@@ -560,7 +561,6 @@ private fun StartScreen(
     entranceKey: Int,
     resetKey: Int,
     turnstileState: TurnstileState,
-    onStartScreenLayout: () -> Unit,
     onLaunchApp: (LauncherApp, TileBounds?) -> Unit,
     onUnpinTile: (PinnedTile) -> Unit,
     onResizeTile: (PinnedTile) -> Unit,
@@ -619,7 +619,6 @@ private fun StartScreen(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .onGloballyPositioned { onStartScreenLayout() }
             .padding(horizontal = 18.dp)
             .clickable(enabled = isEditing) { exitEditing() },
         contentPadding = PaddingValues(top = 34.dp, bottom = 52.dp),
