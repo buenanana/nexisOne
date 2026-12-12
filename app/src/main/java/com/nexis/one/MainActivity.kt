@@ -7,7 +7,9 @@ import com.nexis.one.animations.turnstile
 
 import android.Manifest
 import android.app.ActivityOptions
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.IntentFilter
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -256,12 +258,19 @@ private fun buildTileBands(tiles: List<PinnedTile>): List<TileBand> {
 }
 
 class MainActivity : ComponentActivity() {
+    private var installedLauncherApps by mutableStateOf<List<LauncherApp>>(emptyList())
     private var resumeCount by mutableIntStateOf(0)
     private var windowHasFocus by mutableStateOf(false)
     private var returnAnimationPending by mutableStateOf(false)
     private var lostFocusSinceLaunch by mutableStateOf(false)
     private var notificationAccessEnabled by mutableStateOf(false)
     private var contactsPermissionGranted by mutableStateOf(false)
+    private val packageChangeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            installedLauncherApps = loadLauncherApps()
+        }
+    }
+    private var packageChangeReceiverRegistered = false
     private val contactsPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> contactsPermissionGranted = granted }
@@ -298,8 +307,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         contactsPermissionGranted = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
-        val launcherApps = loadLauncherApps()
-        val initialPinnedTiles = loadPinnedTiles(launcherApps)
+        installedLauncherApps = loadLauncherApps()
+        val initialPinnedTiles = loadPinnedTiles(installedLauncherApps)
+        registerPackageChangeReceiver()
 
         setContent {
             MaterialTheme {
@@ -309,7 +319,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     LauncherShell(
                         context = this,
-                        apps = launcherApps,
+                        apps = installedLauncherApps,
                         initialPinnedTiles = initialPinnedTiles,
                         activityResumeCount = resumeCount,
                         windowHasFocus = windowHasFocus,
@@ -324,6 +334,32 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun registerPackageChangeReceiver() {
+        if (packageChangeReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(packageChangeReceiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(packageChangeReceiver, filter)
+        }
+        packageChangeReceiverRegistered = true
+    }
+
+    override fun onDestroy() {
+        if (packageChangeReceiverRegistered) {
+            unregisterReceiver(packageChangeReceiver)
+            packageChangeReceiverRegistered = false
+        }
+        super.onDestroy()
     }
 
     @Suppress("DEPRECATION")
