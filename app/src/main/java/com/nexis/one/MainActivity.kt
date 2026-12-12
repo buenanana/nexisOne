@@ -5,6 +5,7 @@ import com.nexis.one.animations.rememberTileMotionState
 import com.nexis.one.animations.TurnstileState
 import com.nexis.one.animations.turnstile
 
+import android.Manifest
 import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Context
@@ -16,6 +17,7 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.provider.Settings
+import android.provider.ContactsContract
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedContent
@@ -34,6 +36,7 @@ import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
 import kotlin.math.absoluteValue
 import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -122,7 +125,8 @@ private data class LauncherApp(
     val label: String,
     val packageName: String,
     val activityName: String,
-    val icon: Drawable
+    val icon: Drawable,
+    val isContactsApp: Boolean = false
 )
 
 private enum class TileSize(val columns: Int) {
@@ -257,11 +261,16 @@ class MainActivity : ComponentActivity() {
     private var returnAnimationPending by mutableStateOf(false)
     private var lostFocusSinceLaunch by mutableStateOf(false)
     private var notificationAccessEnabled by mutableStateOf(false)
+    private var contactsPermissionGranted by mutableStateOf(false)
+    private val contactsPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> contactsPermissionGranted = granted }
 
     override fun onResume() {
         super.onResume()
         resumeCount++
         notificationAccessEnabled = isNotificationListenerEnabled()
+        contactsPermissionGranted = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun isNotificationListenerEnabled(): Boolean {
@@ -288,6 +297,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        contactsPermissionGranted = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
         val launcherApps = loadLauncherApps()
         val initialPinnedTiles = loadPinnedTiles(launcherApps)
 
@@ -306,6 +316,8 @@ class MainActivity : ComponentActivity() {
                         returnAnimationPending = returnAnimationPending,
                         lostFocusSinceLaunch = lostFocusSinceLaunch,
                         notificationAccessEnabled = notificationAccessEnabled,
+                        contactsPermissionGranted = contactsPermissionGranted,
+                        onRequestContactsPermission = { contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS) },
                         onLaunchApp = ::launchApp,
                         onReturnAnimationFinished = ::completeReturnAnimation
                     )
@@ -317,6 +329,14 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     private fun loadLauncherApps(): List<LauncherApp> {
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+
+        val contactsPackages = listOf(
+            Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI),
+            Intent(Intent.ACTION_PICK, ContactsContract.Contacts.CONTENT_URI)
+        ).flatMap { intent ->
+            packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                .mapNotNull { it.activityInfo?.packageName }
+        }.toSet()
 
         return packageManager.queryIntentActivities(launcherIntent, PackageManager.MATCH_ALL)
             .mapNotNull { resolveInfo ->
@@ -339,7 +359,8 @@ class MainActivity : ComponentActivity() {
                     label = resolveInfo.loadLabel(packageManager).toString(),
                     packageName = activityInfo.packageName,
                     activityName = activityInfo.name,
-                    icon = preferredIcon
+                    icon = preferredIcon,
+                    isContactsApp = activityInfo.packageName in contactsPackages
                 )
             }
             .distinctBy { it.packageName }
@@ -408,6 +429,8 @@ private fun LauncherShell(
     returnAnimationPending: Boolean,
     lostFocusSinceLaunch: Boolean,
     notificationAccessEnabled: Boolean,
+    contactsPermissionGranted: Boolean,
+    onRequestContactsPermission: () -> Unit,
     onLaunchApp: (LauncherApp, TileBounds?, Boolean) -> Unit,
     onReturnAnimationFinished: () -> Unit
 ) {
@@ -464,6 +487,7 @@ private fun LauncherShell(
     fun pinApp(app: LauncherApp) {
         if (pinnedTiles.none { it.packageName == app.packageName }) {
             pinnedTiles.add(PinnedTile(app.packageName))
+            if (app.isContactsApp && !contactsPermissionGranted) onRequestContactsPermission()
         }
     }
 
@@ -554,6 +578,8 @@ private fun LauncherShell(
                         resetKey = activityResumeCount,
                         turnstileState = turnstileState,
                         notificationAccessEnabled = notificationAccessEnabled,
+                        contactsPermissionGranted = contactsPermissionGranted,
+                        resetKey = activityResumeCount,
                         onRequestNotificationAccess = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                         onLaunchApp = { app, origin -> onLaunchApp(app, origin, true) },
                         onUnpinTile = ::unpinTile,
@@ -602,6 +628,8 @@ private fun StartScreen(
     resetKey: Int,
     turnstileState: TurnstileState,
     notificationAccessEnabled: Boolean,
+    contactsPermissionGranted: Boolean,
+    resetKey: Int,
     onRequestNotificationAccess: () -> Unit,
     onLaunchApp: (LauncherApp, TileBounds?) -> Unit,
     onUnpinTile: (PinnedTile) -> Unit,
@@ -615,6 +643,11 @@ private fun StartScreen(
     var lastDropTargetPackage by remember { mutableStateOf<String?>(null) }
     val isEditing = selectedPackage != null
     val visibleTiles = pinnedTiles.filter { appsByPackage.containsKey(it.packageName) }
+    val contactEntries = rememberContactsTileEntries(
+        context = androidx.compose.ui.platform.LocalContext.current,
+        permissionGranted = contactsPermissionGranted,
+        refreshKey = resetKey
+    )
     val tileBands = remember(visibleTiles) { buildTileBands(visibleTiles) }
     val tilePlacements = remember(tileBands) {
         tileBands.flatMap { band ->
@@ -703,6 +736,7 @@ private fun StartScreen(
                                 tileSize = tile.size,
                                 notificationCount = NotificationTileState.counts[tile.packageName] ?: 0,
                                 notificationContent = NotificationTileState.contents[tile.packageName],
+                                contactEntries = contactEntries,
                                 entranceKey = entranceKey,
                                 entranceStaggerMs = (tileRows[tile.packageName] ?: 0) * 32L,
                                 resetKey = resetKey,
@@ -849,6 +883,7 @@ private fun AppTile(
     tileSize: TileSize,
     notificationCount: Int,
     notificationContent: NotificationTileContent?,
+    contactEntries: List<ContactTileEntry>,
     entranceKey: Int,
     entranceStaggerMs: Long = 0L,
     exitAnimationKey: Int = 0,
@@ -897,7 +932,7 @@ private fun AppTile(
         resetKey = resetKey,
         exitStaggerMs = exitStaggerMs,
         isLaunchTarget = isLaunchTarget,
-        flipEnabled = !compact && !isEditing && notificationCount > 0
+        flipEnabled = !compact && !isEditing && notificationCount > 0 && !app.isContactsApp
     )
     val selectionScale by animateFloatAsState(
         targetValue = if (isSelected) 1.035f else 1f,
@@ -946,7 +981,7 @@ private fun AppTile(
                 }
             )
     ) {
-        if (tileMotion.flipRotation.value < 90f || compact) {
+        if (tileMotion.flipRotation.value < 90f || compact || app.isContactsApp) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -958,25 +993,34 @@ private fun AppTile(
                 BoxWithConstraints(
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    val foregroundSize = maxHeight * 0.82f
-                    Image(
-                        bitmap = tileIcon.foreground ?: tileIcon.fallback,
-                        contentDescription = app.label,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .size(foregroundSize)
-                            .align(Alignment.Center)
-                    )
-                    Text(
-                        text = app.label,
-                        color = Color.White,
-                        fontSize = if (compact) 9.sp else 14.sp,
-                        maxLines = if (compact) 1 else 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(if (compact) 6.dp else 12.dp)
-                    )
+                    if (app.isContactsApp) {
+                        ContactsTileFace(
+                            appLabel = app.label,
+                            contacts = contactEntries,
+                            compact = compact,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        val foregroundSize = maxHeight * 0.82f
+                        Image(
+                            bitmap = tileIcon.foreground ?: tileIcon.fallback,
+                            contentDescription = app.label,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(foregroundSize)
+                                .align(Alignment.Center)
+                        )
+                        Text(
+                            text = app.label,
+                            color = Color.White,
+                            fontSize = if (compact) 9.sp else 14.sp,
+                            maxLines = if (compact) 1 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(if (compact) 6.dp else 12.dp)
+                        )
+                    }
                 }
             }
         } else {
