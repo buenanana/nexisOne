@@ -80,6 +80,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.SouthEast
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -471,6 +472,7 @@ private fun LauncherShell(
     onReturnAnimationFinished: () -> Unit
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
+    var showSettings by remember { mutableStateOf(false) }
     var startScreenEntrance by remember { mutableIntStateOf(0) }
     val turnstileState = remember { TurnstileState() }
     LaunchedEffect(activityResumeCount) {
@@ -550,7 +552,11 @@ private fun LauncherShell(
         pinnedTiles.add(targetIndex.coerceIn(0, pinnedTiles.size), moved)
     }
 
-    BackHandler(enabled = currentPage == 1) {
+    BackHandler(enabled = showSettings) {
+        showSettings = false
+    }
+
+    BackHandler(enabled = !showSettings && currentPage == 1) {
         currentPage = 0
     }
 
@@ -620,7 +626,8 @@ private fun LauncherShell(
                         onUnpinTile = ::unpinTile,
                         onResizeTile = ::resizeTile,
                         onMoveTile = ::moveTile,
-                        onEditingChanged = { isTileEditing = it }
+                        onEditingChanged = { isTileEditing = it },
+                        onOpenSettings = { showSettings = true }
                     )
                 } else {
                     AppListScreen(
@@ -651,6 +658,16 @@ private fun LauncherShell(
                 )
             }
         }
+
+        if (showSettings) {
+            LauncherSettingsScreen(
+                onBack = { showSettings = false },
+                onOpenNotificationAccess = {
+                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                },
+                notificationAccessEnabled = notificationAccessEnabled
+            )
+        }
     }
 }
 
@@ -669,7 +686,8 @@ private fun StartScreen(
     onUnpinTile: (PinnedTile) -> Unit,
     onResizeTile: (PinnedTile) -> Unit,
     onMoveTile: (String, String) -> Unit,
-    onEditingChanged: (Boolean) -> Unit
+    onEditingChanged: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     var selectedPackage by remember { mutableStateOf<String?>(null) }
     var draggedPackage by remember { mutableStateOf<String?>(null) }
@@ -724,6 +742,7 @@ private fun StartScreen(
 
     BackHandler(enabled = isEditing, onBack = ::exitEditing)
 
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -907,6 +926,97 @@ private fun StartScreen(
                 modifier = Modifier.padding(top = 8.dp)
             )
         }
+    }
+
+        // This bar is drawn above the tile list; it does not take up list space.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 8.dp, end = 18.dp)
+                .size(width = 52.dp, height = 48.dp)
+                .background(Color.Black.copy(alpha = 0.58f), CircleShape)
+                .clickable(onClick = onOpenSettings),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Settings,
+                contentDescription = "Settings",
+                tint = Color.White,
+                modifier = Modifier.size(25.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LauncherSettingsScreen(
+    onBack: () -> Unit,
+    onOpenNotificationAccess: () -> Unit,
+    notificationAccessEnabled: Boolean
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(StartBackground)
+            .padding(horizontal = 24.dp, vertical = 28.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = "Back",
+                tint = Color.White,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clickable(onClick = onBack)
+                    .padding(4.dp)
+            )
+            Text(
+                text = "SETTINGS",
+                color = Color.White,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Light,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(start = 16.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(28.dp))
+        Text(
+            text = "Notifications",
+            color = MetroAccent,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenNotificationAccess)
+                .padding(vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Notification access", color = Color.White, fontSize = 17.sp)
+                Text(
+                    text = if (notificationAccessEnabled) "Enabled" else "Required for live tiles",
+                    color = SecondaryText,
+                    fontSize = 13.sp
+                )
+            }
+            Text(
+                text = if (notificationAccessEnabled) "ON" else "OFF",
+                color = if (notificationAccessEnabled) MetroAccent else SecondaryText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+        Text(
+            text = "More launcher settings will appear here as they are added.",
+            color = SecondaryText,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(top = 12.dp)
+        )
     }
 }
 
