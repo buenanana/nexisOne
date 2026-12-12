@@ -125,8 +125,8 @@ class TurnstileState(
         return true
     }
 
-    suspend fun enter(animate: Boolean = true) {
-        if (!away) return
+    suspend fun enter(animate: Boolean = true, force: Boolean = false) {
+        if (!away && !force) return
         val scale = systemAnimatorScale().coerceAtLeast(0f)
         if (!animate || scale == 0f) return reset()
 

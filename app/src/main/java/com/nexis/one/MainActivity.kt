@@ -254,21 +254,28 @@ private fun buildTileBands(tiles: List<PinnedTile>): List<TileBand> {
 class MainActivity : ComponentActivity() {
     private var resumeCount by mutableIntStateOf(0)
     private var windowHasFocus by mutableStateOf(false)
+    private var returnAnimationPending by mutableStateOf(false)
+    private var lostFocusSinceLaunch by mutableStateOf(false)
 
     override fun onResume() {
         super.onResume()
         resumeCount++
-        Toast.makeText(this, "nexis One: onResume fired", Toast.LENGTH_SHORT).show()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         windowHasFocus = hasFocus
-        Toast.makeText(
-            this,
-            if (hasFocus) "nexis One: window focus gained" else "nexis One: window focus lost",
-            Toast.LENGTH_SHORT
-        ).show()
+
+        if (returnAnimationPending && !hasFocus) {
+            lostFocusSinceLaunch = true
+        } else if (returnAnimationPending && hasFocus && lostFocusSinceLaunch) {
+            Toast.makeText(this, "nexis One: launcher focus regained", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun completeReturnAnimation() {
+        returnAnimationPending = false
+        lostFocusSinceLaunch = false
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -289,7 +296,10 @@ class MainActivity : ComponentActivity() {
                         initialPinnedTiles = initialPinnedTiles,
                         activityResumeCount = resumeCount,
                         windowHasFocus = windowHasFocus,
-                        onLaunchApp = ::launchApp
+                        returnAnimationPending = returnAnimationPending,
+                        lostFocusSinceLaunch = lostFocusSinceLaunch,
+                        onLaunchApp = ::launchApp,
+                        onReturnAnimationFinished = ::completeReturnAnimation
                     )
                 }
             }
@@ -352,11 +362,15 @@ class MainActivity : ComponentActivity() {
         }.getOrDefault(apps.take(8).map { PinnedTile(it.packageName) })
     }
 
-    private fun launchApp(app: LauncherApp, origin: TileBounds?) {
+    private fun launchApp(app: LauncherApp, origin: TileBounds?, animateReturn: Boolean) {
         val intent = Intent(Intent.ACTION_MAIN).apply {
             component = ComponentName(app.packageName, app.activityName)
             addCategory(Intent.CATEGORY_LAUNCHER)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (animateReturn) {
+            returnAnimationPending = true
+            lostFocusSinceLaunch = false
         }
         runCatching {
             val contentView = window.decorView.findViewById<View>(android.R.id.content)
@@ -370,6 +384,8 @@ class MainActivity : ComponentActivity() {
                 ).toBundle()
             } else null
             startActivity(intent, options)
+        }.onFailure {
+            if (animateReturn) completeReturnAnimation()
         }
     }
 }
@@ -381,7 +397,10 @@ private fun LauncherShell(
     initialPinnedTiles: List<PinnedTile>,
     activityResumeCount: Int,
     windowHasFocus: Boolean,
-    onLaunchApp: (LauncherApp, TileBounds?) -> Unit
+    returnAnimationPending: Boolean,
+    lostFocusSinceLaunch: Boolean,
+    onLaunchApp: (LauncherApp, TileBounds?, Boolean) -> Unit,
+    onReturnAnimationFinished: () -> Unit
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
     var startScreenEntrance by remember { mutableIntStateOf(0) }
@@ -394,29 +413,19 @@ private fun LauncherShell(
         }
         currentPage = 0
     }
-    LaunchedEffect(activityResumeCount, windowHasFocus) {
-        Toast.makeText(
-            context,
-            "return check: away=${turnstileState.away}, focus=$windowHasFocus",
-            Toast.LENGTH_SHORT
-        ).show()
+    LaunchedEffect(returnAnimationPending, lostFocusSinceLaunch, windowHasFocus) {
+        if (!returnAnimationPending || !lostFocusSinceLaunch || !windowHasFocus) {
+            return@LaunchedEffect
+        }
 
-        if (turnstileState.away && windowHasFocus) {
-            val expectedResume = activityResumeCount
-            // Wait for the resumed window to regain focus and present its first Compose frames.
-            withFrameNanos { it }
-            withFrameNanos { it }
-            val stillEligible = activityResumeCount == expectedResume &&
-                windowHasFocus && turnstileState.away
-            Toast.makeText(
-                context,
-                "return check after frames: away=${turnstileState.away}, focus=$windowHasFocus, eligible=$stillEligible",
-                Toast.LENGTH_SHORT
-            ).show()
-            if (stillEligible) {
-                Toast.makeText(context, "nexis One: return animation starting", Toast.LENGTH_SHORT).show()
-                turnstileState.enter()
-            }
+        // Wait until the returning launcher has presented its first Compose frames.
+        withFrameNanos { it }
+        withFrameNanos { it }
+
+        if (returnAnimationPending && lostFocusSinceLaunch && windowHasFocus) {
+            Toast.makeText(context, "nexis One: return animation starting", Toast.LENGTH_SHORT).show()
+            turnstileState.enter(force = true)
+            onReturnAnimationFinished()
         }
     }
     LaunchedEffect(currentPage) {
@@ -536,7 +545,7 @@ private fun LauncherShell(
                         entranceKey = startScreenEntrance,
                         resetKey = activityResumeCount,
                         turnstileState = turnstileState,
-                        onLaunchApp = onLaunchApp,
+                        onLaunchApp = { app, origin -> onLaunchApp(app, origin, true) },
                         onUnpinTile = ::unpinTile,
                         onResizeTile = ::resizeTile,
                         onMoveTile = ::moveTile,
@@ -547,7 +556,7 @@ private fun LauncherShell(
                         apps = apps,
                         pinnedPackages = pinnedTiles.map { it.packageName }.toSet(),
                         resetKey = activityResumeCount,
-                        onLaunchApp = onLaunchApp,
+                        onLaunchApp = { app, origin -> onLaunchApp(app, origin, false) },
                         onPinApp = ::pinApp
                     )
                 }
