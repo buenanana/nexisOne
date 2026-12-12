@@ -16,7 +16,6 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.view.View
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
@@ -269,7 +268,6 @@ class MainActivity : ComponentActivity() {
         if (returnAnimationPending && !hasFocus) {
             lostFocusSinceLaunch = true
         } else if (returnAnimationPending && hasFocus && lostFocusSinceLaunch) {
-            Toast.makeText(this, "nexis One: launcher focus regained", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -423,7 +421,6 @@ private fun LauncherShell(
         withFrameNanos { it }
 
         if (returnAnimationPending && lostFocusSinceLaunch && windowHasFocus) {
-            Toast.makeText(context, "nexis One: return animation starting", Toast.LENGTH_SHORT).show()
             turnstileState.enter(force = true)
             onReturnAnimationFinished()
         }
