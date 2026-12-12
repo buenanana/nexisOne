@@ -928,21 +928,24 @@ private fun StartScreen(
         }
     }
 
-        // This bar is drawn above the tile list; it does not take up list space.
-        Box(
+        // A translucent app bar overlays the tiles without changing their layout.
+        Row(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 8.dp, end = 18.dp)
-                .size(width = 52.dp, height = 48.dp)
-                .background(Color.Black.copy(alpha = 0.58f), CircleShape)
-                .clickable(onClick = onOpenSettings),
-            contentAlignment = Alignment.Center
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(56.dp)
+                .background(Color.Black.copy(alpha = 0.28f))
+                .padding(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Filled.Settings,
                 contentDescription = "Settings",
                 tint = Color.White,
-                modifier = Modifier.size(25.dp)
+                modifier = Modifier
+                    .size(28.dp)
+                    .clickable(onClick = onOpenSettings)
             )
         }
     }
