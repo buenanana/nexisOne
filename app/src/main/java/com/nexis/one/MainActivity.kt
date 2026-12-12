@@ -265,7 +265,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun isNotificationListenerEnabled(): Boolean {
-        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_NOTIFICATION_LISTENERS).orEmpty()
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
         val component = ComponentName(this, NexisNotificationListenerService::class.java).flattenToString()
         return enabled.split(':').contains(component)
     }
