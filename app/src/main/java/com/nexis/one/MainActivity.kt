@@ -702,6 +702,7 @@ private fun StartScreen(
                                 app = app,
                                 tileSize = tile.size,
                                 notificationCount = NotificationTileState.counts[tile.packageName] ?: 0,
+                                notificationContent = NotificationTileState.contents[tile.packageName],
                                 entranceKey = entranceKey,
                                 entranceStaggerMs = (tileRows[tile.packageName] ?: 0) * 32L,
                                 resetKey = resetKey,
@@ -847,6 +848,7 @@ private fun AppTile(
     app: LauncherApp,
     tileSize: TileSize,
     notificationCount: Int,
+    notificationContent: NotificationTileContent?,
     entranceKey: Int,
     entranceStaggerMs: Long = 0L,
     exitAnimationKey: Int = 0,
@@ -996,11 +998,29 @@ private fun AppTile(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        text = notificationContent?.title?.ifBlank { app.label } ?: app.label,
+                        color = Color.White,
+                        fontSize = if (tileSize == TileSize.WIDE) 16.sp else 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = notificationContent?.text?.ifBlank { "New notification" } ?: "New notification",
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = if (tileSize == TileSize.WIDE) 13.sp else 11.sp,
+                        maxLines = if (tileSize == TileSize.WIDE) 3 else 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Text(
                     text = if (notificationCount == 1) "1 NEW NOTIFICATION" else "$notificationCount NEW NOTIFICATIONS",
-                    color = Color.White.copy(alpha = 0.78f),
-                    fontSize = 10.sp,
-                    letterSpacing = 1.sp
+                    color = Color.White.copy(alpha = 0.68f),
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp,
+                    maxLines = 1
                 )
             }
         }
