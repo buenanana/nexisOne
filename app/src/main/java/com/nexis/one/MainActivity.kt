@@ -16,6 +16,7 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
@@ -257,6 +258,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeCount++
+        Toast.makeText(this, "nexis One: onResume fired", Toast.LENGTH_SHORT).show()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -394,6 +396,7 @@ private fun LauncherShell(
             withFrameNanos { it }
             withFrameNanos { it }
             if (activityResumeCount == expectedResume && windowHasFocus && turnstileState.away) {
+                Toast.makeText(context, "nexis One: return animation starting", Toast.LENGTH_SHORT).show()
                 turnstileState.enter()
             }
         }
