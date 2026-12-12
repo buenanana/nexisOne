@@ -126,7 +126,7 @@ fun rememberTileMotionState(
                 launch { launchTranslationZ.animateTo(0f, MotionPresets.tileExit()) }
                 launch { launchRotationX.animateTo(0f, MotionPresets.tileExit()) }
                 launch { launchRotationZ.animateTo(0f, MotionPresets.tileExit()) }
-                launchRotation.animateTo(0f, MotionPresets.tileExit())
+                launchRotation.animateTo(-90f, MotionPresets.tileExit())
             }
         }
     }
