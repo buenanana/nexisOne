@@ -15,6 +15,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedContent
@@ -255,10 +256,18 @@ class MainActivity : ComponentActivity() {
     private var windowHasFocus by mutableStateOf(false)
     private var returnAnimationPending by mutableStateOf(false)
     private var lostFocusSinceLaunch by mutableStateOf(false)
+    private var notificationAccessEnabled by mutableStateOf(false)
 
     override fun onResume() {
         super.onResume()
         resumeCount++
+        notificationAccessEnabled = isNotificationListenerEnabled()
+    }
+
+    private fun isNotificationListenerEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_NOTIFICATION_LISTENERS).orEmpty()
+        val component = ComponentName(this, NexisNotificationListenerService::class.java).flattenToString()
+        return enabled.split(':').contains(component)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -296,6 +305,7 @@ class MainActivity : ComponentActivity() {
                         windowHasFocus = windowHasFocus,
                         returnAnimationPending = returnAnimationPending,
                         lostFocusSinceLaunch = lostFocusSinceLaunch,
+                        notificationAccessEnabled = notificationAccessEnabled,
                         onLaunchApp = ::launchApp,
                         onReturnAnimationFinished = ::completeReturnAnimation
                     )
@@ -397,6 +407,7 @@ private fun LauncherShell(
     windowHasFocus: Boolean,
     returnAnimationPending: Boolean,
     lostFocusSinceLaunch: Boolean,
+    notificationAccessEnabled: Boolean,
     onLaunchApp: (LauncherApp, TileBounds?, Boolean) -> Unit,
     onReturnAnimationFinished: () -> Unit
 ) {
@@ -542,6 +553,8 @@ private fun LauncherShell(
                         entranceKey = startScreenEntrance,
                         resetKey = activityResumeCount,
                         turnstileState = turnstileState,
+                        notificationAccessEnabled = notificationAccessEnabled,
+                        onRequestNotificationAccess = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                         onLaunchApp = { app, origin -> onLaunchApp(app, origin, true) },
                         onUnpinTile = ::unpinTile,
                         onResizeTile = ::resizeTile,
@@ -588,6 +601,8 @@ private fun StartScreen(
     entranceKey: Int,
     resetKey: Int,
     turnstileState: TurnstileState,
+    notificationAccessEnabled: Boolean,
+    onRequestNotificationAccess: () -> Unit,
     onLaunchApp: (LauncherApp, TileBounds?) -> Unit,
     onUnpinTile: (PinnedTile) -> Unit,
     onResizeTile: (PinnedTile) -> Unit,
@@ -686,6 +701,7 @@ private fun StartScreen(
                             AppTile(
                                 app = app,
                                 tileSize = tile.size,
+                                notificationCount = NotificationTileState.counts[tile.packageName] ?: 0,
                                 entranceKey = entranceKey,
                                 entranceStaggerMs = (tileRows[tile.packageName] ?: 0) * 32L,
                                 resetKey = resetKey,
@@ -804,6 +820,16 @@ private fun StartScreen(
                 )
             }
         }
+        if (!notificationAccessEnabled) {
+            item {
+                Text(
+                    text = "Enable notification access to use live tiles",
+                    color = MetroAccent,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 10.dp).clickable(onClick = onRequestNotificationAccess)
+                )
+            }
+        }
         item {
             Text(
                 text = "Swipe to see all apps",
@@ -820,6 +846,7 @@ private fun StartScreen(
 private fun AppTile(
     app: LauncherApp,
     tileSize: TileSize,
+    notificationCount: Int,
     entranceKey: Int,
     entranceStaggerMs: Long = 0L,
     exitAnimationKey: Int = 0,
@@ -868,7 +895,7 @@ private fun AppTile(
         resetKey = resetKey,
         exitStaggerMs = exitStaggerMs,
         isLaunchTarget = isLaunchTarget,
-        flipEnabled = !compact && !isEditing
+        flipEnabled = !compact && !isEditing && notificationCount > 0
     )
     val selectionScale by animateFloatAsState(
         targetValue = if (isSelected) 1.035f else 1f,
@@ -970,7 +997,7 @@ private fun AppTile(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "TAP TO OPEN",
+                    text = if (notificationCount == 1) "1 NEW NOTIFICATION" else "$notificationCount NEW NOTIFICATIONS",
                     color = Color.White.copy(alpha = 0.78f),
                     fontSize = 10.sp,
                     letterSpacing = 1.sp
