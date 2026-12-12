@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.State
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -52,6 +53,8 @@ fun rememberTileMotionState(
     flipEnabled: Boolean
 ): TileMotionState {
     val density = LocalDensity.current
+    val screenWidth = LocalConfiguration.current.screenWidthDp
+    val exitDistanceX = with(density) { screenWidth.dp.toPx() * 1.15f }
     val depthDistance = with(density) { 8.dp.toPx() }
 
     val entranceRotation = remember(appKey) { Animatable(MotionPresets.tileTurnstileStartAngle) }
@@ -124,6 +127,7 @@ fun rememberTileMotionState(
                 launch { launchAlpha.animateTo(0.08f, MotionPresets.tileExit()) }
                 launch { launchScale.animateTo(0.96f, MotionPresets.tileExit()) }
                 launch { launchTranslationZ.animateTo(0f, MotionPresets.tileExit()) }
+                launch { launchTranslationX.animateTo(-exitDistanceX, MotionPresets.tileExit()) }
                 launch { launchRotationX.animateTo(0f, MotionPresets.tileExit()) }
                 launch { launchRotationZ.animateTo(0f, MotionPresets.tileExit()) }
                 launchRotation.animateTo(-90f, MotionPresets.tileExit())

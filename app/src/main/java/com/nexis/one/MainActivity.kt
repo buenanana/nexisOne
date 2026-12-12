@@ -566,7 +566,7 @@ private fun StartScreen(
         launchTargetPackage = app.packageName
         launchAnimationKey++
         launchScope.launch {
-            delay(lastTileRow * 24L + 220L)
+            delay(lastTileRow * 24L + 520L)
             onLaunchApp(app, origin)
             isLaunchingApp = false
         }
@@ -631,7 +631,7 @@ private fun StartScreen(
                                 launchTargetPackage = launchTargetPackage,
                                 resetKey = resetKey,
                                 exitStaggerMs = if (tile.packageName == launchTargetPackage) {
-                                    0L
+                                    lastTileRow * 24L + 310L
                                 } else {
                                     ((lastTileRow - (tileRows[tile.packageName] ?: 0)).coerceAtLeast(0) * 24L) + 18L
                                 },
