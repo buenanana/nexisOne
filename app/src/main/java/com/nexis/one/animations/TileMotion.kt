@@ -118,20 +118,14 @@ fun rememberTileMotionState(
             launchTranslationY.snapTo(0f)
             launchTranslationZ.snapTo(0f)
             delay(exitStaggerMs)
-            if (isLaunchTarget) {
-                launch { launchAlpha.animateTo(0.42f, MotionPresets.tileTurnstileOut()) }
-                launch { launchScale.animateTo(1.025f, MotionPresets.tileTurnstileOut()) }
-                launch { launchTranslationZ.animateTo(depthDistance, MotionPresets.tileTurnstileOut()) }
-                launchRotation.animateTo(-70f, MotionPresets.tileTurnstileOut())
-            } else {
-                launch { launchAlpha.animateTo(0.08f, MotionPresets.tileExit()) }
-                launch { launchScale.animateTo(0.96f, MotionPresets.tileExit()) }
-                launch { launchTranslationZ.animateTo(0f, MotionPresets.tileExit()) }
-                launch { launchTranslationX.animateTo(-exitDistanceX, MotionPresets.tileExit()) }
-                launch { launchRotationX.animateTo(0f, MotionPresets.tileExit()) }
-                launch { launchRotationZ.animateTo(0f, MotionPresets.tileExit()) }
-                launchRotation.animateTo(-90f, MotionPresets.tileExit())
-            }
+            val exitSpec = if (isLaunchTarget) MotionPresets.tileTargetExit() else MotionPresets.tileExit()
+            launch { launchAlpha.animateTo(0.08f, exitSpec) }
+            launch { launchScale.animateTo(0.96f, exitSpec) }
+            launch { launchTranslationZ.animateTo(0f, exitSpec) }
+            launch { launchTranslationX.animateTo(-exitDistanceX, exitSpec) }
+            launch { launchRotationX.animateTo(0f, exitSpec) }
+            launch { launchRotationZ.animateTo(0f, exitSpec) }
+            launchRotation.animateTo(-90f, exitSpec)
         }
     }
 
