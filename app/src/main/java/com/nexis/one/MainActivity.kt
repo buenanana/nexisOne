@@ -5,14 +5,7 @@ import com.nexis.one.animations.rememberTileMotionState
 import com.nexis.one.animations.TurnstileState
 import com.nexis.one.animations.turnstile
 
-import android.Manifest
 import android.app.ActivityOptions
-import android.database.ContentObserver
-import android.graphics.BitmapFactory
-import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import android.provider.ContactsContract
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -41,8 +34,6 @@ import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
 import kotlin.math.absoluteValue
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -88,7 +79,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -127,33 +117,6 @@ private val MetroAccent = Color(0xFF00ABA9)
 private val SecondaryText = Color(0xFFBDBDBD)
 private const val PREFERENCES_NAME = "nexis_one_launcher"
 private const val PINNED_TILES_KEY = "pinned_tiles"
-private const val CONTACTS_TILE_PACKAGE = "com.nexis.one.special.contacts"
-private data class ContactPreview(val id: Long, val name: String, val photo: ImageBitmap?)
-
-private fun loadContactPreviews(context: Context): List<ContactPreview> {
-    if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
-    val resolver = context.contentResolver
-    val rows = mutableListOf<Triple<Long, String, String?>>()
-    val projection = arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY, ContactsContract.Contacts.PHOTO_THUMBNAIL_URI)
-    runCatching {
-        resolver.query(
-            ContactsContract.Contacts.CONTENT_URI, projection,
-            "${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} IS NOT NULL AND ${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} != ''",
-            null, null
-        )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts._ID)
-            val nameCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY)
-            val photoCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.PHOTO_THUMBNAIL_URI)
-            while (cursor.moveToNext()) rows += Triple(cursor.getLong(idCol), cursor.getString(nameCol), cursor.getString(photoCol))
-        }
-    }.onFailure { return emptyList() }
-    return rows.shuffled().take(45).map { (id, name, photoUri) ->
-        val photo = photoUri?.let { value ->
-            runCatching { resolver.openInputStream(Uri.parse(value))?.use { BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
-        }
-        ContactPreview(id, name, photo)
-    }
-}
 
 private data class LauncherApp(
     val label: String,
@@ -355,7 +318,7 @@ class MainActivity : ComponentActivity() {
     private fun loadLauncherApps(): List<LauncherApp> {
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
 
-        val installedApps = packageManager.queryIntentActivities(launcherIntent, PackageManager.MATCH_ALL)
+        return packageManager.queryIntentActivities(launcherIntent, PackageManager.MATCH_ALL)
             .mapNotNull { resolveInfo ->
                 val activityInfo = resolveInfo.activityInfo ?: return@mapNotNull null
                 val appResources = runCatching {
@@ -381,20 +344,12 @@ class MainActivity : ComponentActivity() {
             }
             .distinctBy { it.packageName }
             .sortedBy { it.label.lowercase() }
-
-        val contactsHandler = packageManager.resolveActivity(
-            Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI),
-            PackageManager.MATCH_DEFAULT_ONLY
-        )
-        val contactsIcon = runCatching { contactsHandler?.loadIcon(packageManager) ?: packageManager.defaultActivityIcon }
-            .getOrDefault(packageManager.defaultActivityIcon)
-        return installedApps + LauncherApp("Contacts", CONTACTS_TILE_PACKAGE, contactsHandler?.activityInfo?.name.orEmpty(), contactsIcon)
     }
 
     private fun loadPinnedTiles(apps: List<LauncherApp>): List<PinnedTile> {
         val preferences = getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
         val savedTiles = preferences.getString(PINNED_TILES_KEY, null)
-            ?: return apps.filterNot { it.packageName == CONTACTS_TILE_PACKAGE }.take(8).map { PinnedTile(it.packageName) }
+            ?: return apps.take(8).map { PinnedTile(it.packageName) }
 
         return runCatching {
             val saved = JSONArray(savedTiles)
@@ -416,14 +371,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchApp(app: LauncherApp, origin: TileBounds?, animateReturn: Boolean) {
-        val intent = if (app.packageName == CONTACTS_TILE_PACKAGE) {
-            Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        } else {
-            Intent(Intent.ACTION_MAIN).apply {
-                component = ComponentName(app.packageName, app.activityName)
-                addCategory(Intent.CATEGORY_LAUNCHER)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            component = ComponentName(app.packageName, app.activityName)
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         if (animateReturn) {
             returnAnimationPending = true
@@ -493,36 +444,8 @@ private fun LauncherShell(
     val pinnedTiles = remember {
         mutableStateListOf<PinnedTile>().apply { addAll(initialPinnedTiles) }
     }
-    var contacts by remember { mutableStateOf(loadContactPreviews(context)) }
-    var contactPage by remember { mutableIntStateOf(0) }
-    val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            contacts = loadContactPreviews(context)
-            if (pinnedTiles.none { it.packageName == CONTACTS_TILE_PACKAGE }) pinnedTiles.add(PinnedTile(CONTACTS_TILE_PACKAGE))
-        }
-    }
     val appByPackage = remember(apps) { apps.associateBy { it.packageName } }
 
-    LaunchedEffect(activityResumeCount) {
-        if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) contacts = loadContactPreviews(context)
-    }
-    LaunchedEffect(contacts) {
-        contactPage = 0
-        val pageCount = ((contacts.size + 8) / 9).coerceAtLeast(1)
-        if (pageCount > 1) while (true) {
-            delay(8000L)
-            contactPage = (contactPage + 1) % pageCount
-        }
-    }
-    DisposableEffect(context) {
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) contacts = loadContactPreviews(context)
-            }
-        }
-        context.contentResolver.registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, observer)
-        onDispose { context.contentResolver.unregisterContentObserver(observer) }
-    }
     LaunchedEffect(pinnedTiles.toList()) {
         val saved = JSONArray()
         pinnedTiles.forEach { tile ->
@@ -539,14 +462,9 @@ private fun LauncherShell(
     }
 
     fun pinApp(app: LauncherApp) {
-        if (app.packageName == CONTACTS_TILE_PACKAGE) {
-            if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
-                contacts = loadContactPreviews(context)
-                if (pinnedTiles.none { it.packageName == CONTACTS_TILE_PACKAGE }) pinnedTiles.add(PinnedTile(CONTACTS_TILE_PACKAGE))
-            } else contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-            return
+        if (pinnedTiles.none { it.packageName == app.packageName }) {
+            pinnedTiles.add(PinnedTile(app.packageName))
         }
-        if (pinnedTiles.none { it.packageName == app.packageName }) pinnedTiles.add(PinnedTile(app.packageName))
     }
 
     fun unpinTile(tile: PinnedTile) {
@@ -636,7 +554,6 @@ private fun LauncherShell(
                         resetKey = activityResumeCount,
                         turnstileState = turnstileState,
                         notificationAccessEnabled = notificationAccessEnabled,
-                        contacts = contacts.drop(contactPage * 9).take(9),
                         onRequestNotificationAccess = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                         onLaunchApp = { app, origin -> onLaunchApp(app, origin, true) },
                         onUnpinTile = ::unpinTile,
@@ -685,7 +602,6 @@ private fun StartScreen(
     resetKey: Int,
     turnstileState: TurnstileState,
     notificationAccessEnabled: Boolean,
-    contacts: List<ContactPreview>,
     onRequestNotificationAccess: () -> Unit,
     onLaunchApp: (LauncherApp, TileBounds?) -> Unit,
     onUnpinTile: (PinnedTile) -> Unit,
@@ -787,8 +703,6 @@ private fun StartScreen(
                                 tileSize = tile.size,
                                 notificationCount = NotificationTileState.counts[tile.packageName] ?: 0,
                                 notificationContent = NotificationTileState.contents[tile.packageName],
-                                contacts = contacts,
-                                isContactsTile = tile.packageName == CONTACTS_TILE_PACKAGE,
                                 entranceKey = entranceKey,
                                 entranceStaggerMs = (tileRows[tile.packageName] ?: 0) * 32L,
                                 resetKey = resetKey,
@@ -935,8 +849,6 @@ private fun AppTile(
     tileSize: TileSize,
     notificationCount: Int,
     notificationContent: NotificationTileContent?,
-    contacts: List<ContactPreview> = emptyList(),
-    isContactsTile: Boolean = false,
     entranceKey: Int,
     entranceStaggerMs: Long = 0L,
     exitAnimationKey: Int = 0,
@@ -985,7 +897,7 @@ private fun AppTile(
         resetKey = resetKey,
         exitStaggerMs = exitStaggerMs,
         isLaunchTarget = isLaunchTarget,
-        flipEnabled = !isContactsTile && !compact && !isEditing && notificationCount > 0
+        flipEnabled = !compact && !isEditing && notificationCount > 0
     )
     val selectionScale by animateFloatAsState(
         targetValue = if (isSelected) 1.035f else 1f,
@@ -1008,7 +920,7 @@ private fun AppTile(
                 shadowElevation = tileMotion.launchTranslationZ.value
                 cameraDistance = 12f * density
             }
-            .background(if (isContactsTile) Color(0xFF202020) else tileIcon.tileColor)
+            .background(tileIcon.tileColor)
             .then(
                 if (isSelected) {
                     Modifier.pointerInput(app.packageName) {
@@ -1034,9 +946,7 @@ private fun AppTile(
                 }
             )
     ) {
-        if (isContactsTile) {
-            ContactsTileFace(contacts = contacts, modifier = Modifier.fillMaxSize())
-        } else if (tileMotion.flipRotation.value < 90f || compact) {
+        if (tileMotion.flipRotation.value < 90f || compact) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1114,42 +1024,6 @@ private fun AppTile(
                 )
             }
         }
-    }
-}
-
-
-@Composable
-private fun ContactsTileFace(contacts: List<ContactPreview>, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.padding(7.dp)) {
-        Column(modifier = Modifier.fillMaxSize().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            contacts.take(9).chunked(3).forEach { rowContacts ->
-                Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    rowContacts.forEach { contact ->
-                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth(0.72f).aspectRatio(1f).background(Color(0xFF3B3B3B), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (contact.photo != null) Image(
-                                    bitmap = contact.photo, contentDescription = contact.name, contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                ) else Text(
-                                    text = contact.name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull()?.uppercase() }.joinToString(""),
-                                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium
-                                )
-                            }
-                            Text(contact.name.substringBefore(" "), color = Color.White.copy(alpha = 0.9f), fontSize = 7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    repeat(3 - rowContacts.size) { Spacer(modifier = Modifier.weight(1f)) }
-                }
-            }
-            if (contacts.isEmpty()) Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No contacts yet", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
-            }
-        }
-        Text("Contacts", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-            modifier = Modifier.align(Alignment.BottomStart).background(Color(0xCC202020)).padding(horizontal = 4.dp, vertical = 1.dp))
     }
 }
 
