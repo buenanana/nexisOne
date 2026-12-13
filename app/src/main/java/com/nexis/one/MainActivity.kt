@@ -1505,7 +1505,7 @@ private fun AppTile(
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        val foregroundSize = maxHeight * 0.82f
+                        val foregroundSize = if (tileIcon.foreground != null) maxHeight else maxHeight * 0.82f
                         Image(
                             bitmap = tileIcon.foreground ?: tileIcon.fallback,
                             contentDescription = app.label,
