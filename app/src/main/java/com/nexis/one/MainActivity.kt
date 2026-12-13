@@ -335,7 +335,7 @@ class MainActivity : ComponentActivity() {
             var accentColor by remember {
                 mutableStateOf(
                     Color(getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-                        .getInt(ACCENT_COLOR_KEY, LocalMetroAccent.current.toArgb()))
+                        .getInt(ACCENT_COLOR_KEY, MetroAccent.toArgb()))
                 )
             }
             MaterialTheme {
