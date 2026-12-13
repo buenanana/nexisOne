@@ -1879,11 +1879,18 @@ private fun AppListItem(
             .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Image(
-            bitmap = iconBitmap,
-            contentDescription = app.label,
-            modifier = Modifier.size(40.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .background(LocalMetroAccent.current),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                bitmap = iconBitmap,
+                contentDescription = app.label,
+                modifier = Modifier.size(40.dp)
+            )
+        }
         Spacer(modifier = Modifier.width(18.dp))
         Text(
             text = app.label,
