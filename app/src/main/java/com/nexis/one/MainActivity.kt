@@ -81,6 +81,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.SouthEast
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -665,6 +669,8 @@ private fun LauncherShell(
                 onOpenNotificationAccess = {
                     context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                 },
+                onRequestContactsPermission = onRequestContactsPermission,
+                contactsPermissionGranted = contactsPermissionGranted,
                 notificationAccessEnabled = notificationAccessEnabled
             )
         }
@@ -964,8 +970,16 @@ private fun StartScreen(
 private fun LauncherSettingsScreen(
     onBack: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
+    onRequestContactsPermission: () -> Unit,
+    contactsPermissionGranted: Boolean,
     notificationAccessEnabled: Boolean
 ) {
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = selectedCategory != null) {
+        selectedCategory = null
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -978,15 +992,17 @@ private fun LauncherSettingsScreen(
         ) {
             Icon(
                 imageVector = Icons.Filled.Close,
-                contentDescription = "Back",
+                contentDescription = if (selectedCategory == null) "Close settings" else "Back",
                 tint = Color.White,
                 modifier = Modifier
                     .size(32.dp)
-                    .clickable(onClick = onBack)
+                    .clickable {
+                        if (selectedCategory == null) onBack() else selectedCategory = null
+                    }
                     .padding(4.dp)
             )
             Text(
-                text = "SETTINGS",
+                text = selectedCategory?.uppercase() ?: "SETTINGS",
                 color = Color.White,
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Light,
@@ -994,41 +1010,185 @@ private fun LauncherSettingsScreen(
                 modifier = Modifier.padding(start = 16.dp)
             )
         }
+
         Spacer(modifier = Modifier.height(28.dp))
-        Text(
-            text = "Notifications",
-            color = MetroAccent,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
+
+        when (selectedCategory) {
+            null -> {
+                SettingsCategoryRow(
+                    title = "Theme & colors",
+                    subtitle = "Appearance, accent colors, and tile colors",
+                    icon = Icons.Filled.Palette,
+                    onClick = { selectedCategory = "Theme & colors" }
+                )
+                SettingsCategoryRow(
+                    title = "Background",
+                    subtitle = "Wallpaper, blur, and transparency",
+                    icon = Icons.Filled.Wallpaper,
+                    onClick = { selectedCategory = "Background" }
+                )
+                SettingsCategoryRow(
+                    title = "App permissions",
+                    subtitle = "Manage access requested by nexis One",
+                    icon = Icons.Filled.Security,
+                    onClick = { selectedCategory = "App permissions" }
+                )
+                SettingsCategoryRow(
+                    title = "About",
+                    subtitle = "App version and project information",
+                    icon = Icons.Filled.Info,
+                    onClick = { selectedCategory = "About" }
+                )
+            }
+
+            "Theme & colors" -> {
+                SettingsSectionTitle("APPEARANCE")
+                SettingsInfoText("Theme and accent color controls will be added here.")
+            }
+
+            "Background" -> {
+                SettingsSectionTitle("START SCREEN")
+                SettingsInfoText("Wallpaper, background blur, and dimming controls will be added here.")
+            }
+
+            "App permissions" -> {
+                SettingsSectionTitle("CONTACTS")
+                SettingsPermissionRow(
+                    title = "Contacts access",
+                    description = "Allows the People-style contacts tile to display contacts.",
+                    status = if (contactsPermissionGranted) "Granted" else "Not granted",
+                    actionLabel = if (contactsPermissionGranted) null else "Allow",
+                    onAction = onRequestContactsPermission
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+                SettingsSectionTitle("NOTIFICATIONS")
+                SettingsPermissionRow(
+                    title = "Notification access",
+                    description = "Allows supported tiles to display notification content.",
+                    status = if (notificationAccessEnabled) "Enabled" else "Not enabled",
+                    actionLabel = "Manage",
+                    onAction = onOpenNotificationAccess
+                )
+            }
+
+            "About" -> {
+                Text(
+                    text = "nexis One",
+                    color = Color.White,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Light
+                )
+                Text(
+                    text = "A Windows Phone-inspired Android launcher.",
+                    color = SecondaryText,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 26.dp)
+                )
+                SettingsDetailRow("VERSION", "0.8.7")
+                SettingsDetailRow("BUILD", "82")
+                SettingsDetailRow("PACKAGE", "com.nexis.one")
+                SettingsDetailRow("SOURCE", "github.com/buenanana/nexisOne")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategoryRow(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 17.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MetroAccent,
+            modifier = Modifier.size(26.dp)
         )
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenNotificationAccess)
-                .padding(vertical = 18.dp),
+                .weight(1f)
+                .padding(start = 18.dp)
+        ) {
+            Text(title, color = Color.White, fontSize = 18.sp)
+            Text(
+                subtitle,
+                color = SecondaryText,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+        }
+        Text("›", color = SecondaryText, fontSize = 27.sp)
+    }
+}
+
+@Composable
+private fun SettingsSectionTitle(text: String) {
+    Text(
+        text = text,
+        color = MetroAccent,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(bottom = 8.dp)
+    )
+}
+
+@Composable
+private fun SettingsInfoText(text: String) {
+    Text(text, color = SecondaryText, fontSize = 14.sp)
+}
+
+@Composable
+private fun SettingsPermissionRow(
+    title: String,
+    description: String,
+    status: String,
+    actionLabel: String?,
+    onAction: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Notification access", color = Color.White, fontSize = 17.sp)
+                Text(title, color = Color.White, fontSize = 17.sp)
+                Text(status, color = MetroAccent, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+            }
+            if (actionLabel != null) {
                 Text(
-                    text = if (notificationAccessEnabled) "Enabled" else "Required for live tiles",
-                    color = SecondaryText,
-                    fontSize = 13.sp
+                    actionLabel.uppercase(),
+                    color = MetroAccent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable(onClick = onAction).padding(10.dp)
                 )
             }
-            Text(
-                text = if (notificationAccessEnabled) "ON" else "OFF",
-                color = if (notificationAccessEnabled) MetroAccent else SecondaryText,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
-            )
         }
         Text(
-            text = "More launcher settings will appear here as they are added.",
+            description,
             color = SecondaryText,
             fontSize = 13.sp,
-            modifier = Modifier.padding(top = 12.dp)
+            modifier = Modifier.padding(top = 6.dp)
         )
+    }
+}
+
+@Composable
+private fun SettingsDetailRow(label: String, value: String) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        Text(label, color = MetroAccent, fontSize = 11.sp, letterSpacing = 0.8.sp)
+        Text(value, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
