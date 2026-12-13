@@ -1187,6 +1187,14 @@ private fun LauncherSettingsScreen(
             }
 
             "Theme & colors" -> {
+                val currentTileStyle = LocalTileStyle.current
+                val setTileStyle = LocalSetTileStyle.current
+                val currentTileTransparency = LocalTileTransparency.current
+                val setTileTransparency = LocalSetTileTransparency.current
+                val currentTileLabelsVisible = LocalTileLabelsVisible.current
+                val setTileLabelsVisible = LocalSetTileLabelsVisible.current
+                val currentTileCornerRadiusPx = LocalTileCornerRadiusPx.current
+                val setTileCornerRadius = LocalSetTileCornerRadius.current
                 SettingsSectionTitle("APP APPEARANCE")
                 Text("Choose how nexis One looks.", color = LocalSecondaryText.current, fontSize = 14.sp)
                 Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1204,12 +1212,12 @@ private fun LauncherSettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf("metro" to "Metro", "fluent" to "Fluent").forEach { (style, label) ->
-                        val selected = LocalTileStyle.current == style
+                        val selected = currentTileStyle == style
                         Box(
                             modifier = Modifier.weight(1f)
                                 .border(1.dp, if (selected) LocalMetroAccent.current else LocalSecondaryText.current.copy(alpha = 0.45f))
                                 .background(if (selected) LocalMetroAccent.current.copy(alpha = 0.16f) else Color.Transparent)
-                                .clickable { LocalSetTileStyle.current(style) }
+                                .clickable { setTileStyle(style) }
                                 .padding(vertical = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1218,10 +1226,10 @@ private fun LauncherSettingsScreen(
                     }
                 }
                 SettingsSectionTitle("TILE TRANSPARENCY")
-                Text("${LocalTileTransparency.current.toInt()}% transparent", color = LocalSecondaryText.current, fontSize = 13.sp)
+                Text("${currentTileTransparency.toInt()}% transparent", color = LocalSecondaryText.current, fontSize = 13.sp)
                 Slider(
-                    value = LocalTileTransparency.current,
-                    onValueChange = { LocalSetTileTransparency.current(it) },
+                    value = currentTileTransparency,
+                    onValueChange = { setTileTransparency(it) },
                     valueRange = 0f..70f
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -1235,16 +1243,16 @@ private fun LauncherSettingsScreen(
                         Text("Display app names beneath their tile icons.", color = LocalSecondaryText.current, fontSize = 13.sp)
                     }
                     Switch(
-                        checked = LocalTileLabelsVisible.current,
-                        onCheckedChange = { LocalSetTileLabelsVisible.current(it) }
+                        checked = currentTileLabelsVisible,
+                        onCheckedChange = { setTileLabelsVisible(it) }
                     )
                 }
                 Spacer(modifier = Modifier.height(18.dp))
                 SettingsSectionTitle("CORNER ROUNDNESS")
-                Text("${LocalTileCornerRadiusPx.current.toInt()} px", color = LocalSecondaryText.current, fontSize = 13.sp)
+                Text("${currentTileCornerRadiusPx.toInt()} px", color = LocalSecondaryText.current, fontSize = 13.sp)
                 Slider(
-                    value = LocalTileCornerRadiusPx.current,
-                    onValueChange = { LocalSetTileCornerRadius.current(it) },
+                    value = currentTileCornerRadiusPx,
+                    onValueChange = { setTileCornerRadius(it) },
                     valueRange = 0f..32f
                 )
                 Spacer(modifier = Modifier.height(24.dp))
