@@ -14,6 +14,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
@@ -38,6 +40,7 @@ import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
 import kotlin.math.absoluteValue
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -47,6 +50,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
@@ -156,6 +160,9 @@ private const val TILE_STYLE_KEY = "tile_style"
 private const val TILE_TRANSPARENCY_KEY = "tile_transparency"
 private const val TILE_LABELS_VISIBLE_KEY = "tile_labels_visible"
 private const val TILE_CORNER_RADIUS_KEY = "tile_corner_radius_px"
+private const val START_WALLPAPER_KEY = "start_wallpaper_uri"
+private const val START_BLUR_KEY = "start_background_blur"
+private const val START_DIMMING_KEY = "start_background_dimming"
 
 private fun contrastingTextColor(background: Color): Color {
     fun linearize(channel: Float): Float = if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).let { it * it * it }
@@ -382,6 +389,9 @@ class MainActivity : ComponentActivity() {
             var tileTransparency by remember { mutableFloatStateOf(preferences.getFloat(TILE_TRANSPARENCY_KEY, 0f)) }
             var tileLabelsVisible by remember { mutableStateOf(preferences.getBoolean(TILE_LABELS_VISIBLE_KEY, true)) }
             var tileCornerRadiusPx by remember { mutableFloatStateOf(preferences.getFloat(TILE_CORNER_RADIUS_KEY, 0f)) }
+            var startWallpaperUri by remember { mutableStateOf(preferences.getString(START_WALLPAPER_KEY, null)) }
+            var startBackgroundBlur by remember { mutableFloatStateOf(preferences.getFloat(START_BLUR_KEY, 0f)) }
+            var startBackgroundDimming by remember { mutableFloatStateOf(preferences.getFloat(START_DIMMING_KEY, 0.25f)) }
             val darkTheme = when (themeMode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
             val uiBackground = if (darkTheme) Color(0xFF000000) else Color(0xFFF4F4F4)
             val primaryText = if (darkTheme) Color.White else Color(0xFF171717)
@@ -452,6 +462,21 @@ class MainActivity : ComponentActivity() {
                         onThemeModeChange = { mode ->
                             themeMode = mode
                             preferences.edit().putString(THEME_MODE_KEY, mode).apply()
+                        },
+                        wallpaperUri = startWallpaperUri,
+                        onWallpaperChange = { uri ->
+                            startWallpaperUri = uri
+                            preferences.edit().putString(START_WALLPAPER_KEY, uri).apply()
+                        },
+                        backgroundBlur = startBackgroundBlur,
+                        onBackgroundBlurChange = { value ->
+                            startBackgroundBlur = value
+                            preferences.edit().putFloat(START_BLUR_KEY, value).apply()
+                        },
+                        backgroundDimming = startBackgroundDimming,
+                        onBackgroundDimmingChange = { value ->
+                            startBackgroundDimming = value
+                            preferences.edit().putFloat(START_DIMMING_KEY, value).apply()
                         }
                     )
                 }
@@ -598,7 +623,13 @@ private fun LauncherShell(
     accentTilesEnabled: Boolean,
     onAccentTilesEnabledChange: (Boolean) -> Unit,
     themeMode: String,
-    onThemeModeChange: (String) -> Unit
+    onThemeModeChange: (String) -> Unit,
+    wallpaperUri: String?,
+    onWallpaperChange: (String?) -> Unit,
+    backgroundBlur: Float,
+    onBackgroundBlurChange: (Float) -> Unit,
+    backgroundDimming: Float,
+    onBackgroundDimmingChange: (Float) -> Unit
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
@@ -766,7 +797,10 @@ private fun LauncherShell(
                         onResizeTile = ::resizeTile,
                         onMoveTile = ::moveTile,
                         onEditingChanged = { isTileEditing = it },
-                        onOpenSettings = { showSettings = true }
+                        onOpenSettings = { showSettings = true },
+                        wallpaperUri = wallpaperUri,
+                        backgroundBlur = backgroundBlur,
+                        backgroundDimming = backgroundDimming
                     )
                 } else {
                     AppListScreen(
@@ -812,7 +846,13 @@ private fun LauncherShell(
                 accentTilesEnabled = accentTilesEnabled,
                 onAccentTilesEnabledChange = onAccentTilesEnabledChange,
                 themeMode = themeMode,
-                onThemeModeChange = onThemeModeChange
+                onThemeModeChange = onThemeModeChange,
+                wallpaperUri = wallpaperUri,
+                onWallpaperChange = onWallpaperChange,
+                backgroundBlur = backgroundBlur,
+                onBackgroundBlurChange = onBackgroundBlurChange,
+                backgroundDimming = backgroundDimming,
+                onBackgroundDimmingChange = onBackgroundDimmingChange
             )
         }
     }
@@ -834,7 +874,10 @@ private fun StartScreen(
     onResizeTile: (PinnedTile) -> Unit,
     onMoveTile: (String, String) -> Unit,
     onEditingChanged: (Boolean) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    wallpaperUri: String?,
+    backgroundBlur: Float,
+    backgroundDimming: Float
 ) {
     var selectedPackage by remember { mutableStateOf<String?>(null) }
     var draggedPackage by remember { mutableStateOf<String?>(null) }
@@ -890,6 +933,14 @@ private fun StartScreen(
     BackHandler(enabled = isEditing, onBack = ::exitEditing)
 
     Box(modifier = Modifier.fillMaxSize()) {
+        val wallpaperContext = androidx.compose.ui.platform.LocalContext.current
+        val wallpaperBitmap = remember(wallpaperUri) {
+            wallpaperUri?.let { value -> runCatching {
+                wallpaperContext.contentResolver.openInputStream(Uri.parse(value))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+            }.getOrNull() }
+        }
+        if (wallpaperBitmap != null) Image(bitmap = wallpaperBitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(backgroundBlur.dp))
+        if (backgroundDimming > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = backgroundDimming)))
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -1118,7 +1169,13 @@ private fun LauncherSettingsScreen(
     accentTilesEnabled: Boolean,
     onAccentTilesEnabledChange: (Boolean) -> Unit,
     themeMode: String,
-    onThemeModeChange: (String) -> Unit
+    onThemeModeChange: (String) -> Unit,
+    wallpaperUri: String?,
+    onWallpaperChange: (String?) -> Unit,
+    backgroundBlur: Float,
+    onBackgroundBlurChange: (Float) -> Unit,
+    backgroundDimming: Float,
+    onBackgroundDimmingChange: (Float) -> Unit
 ) {
     var selectedCategory by remember { mutableStateOf<String?>(null) }
 
@@ -1176,7 +1233,7 @@ private fun LauncherSettingsScreen(
                 )
                 SettingsCategoryRow(
                     title = "Background",
-                    subtitle = "Wallpaper, blur, and transparency",
+                    subtitle = "Wallpaper, blur, and dimming",
                     icon = Icons.Filled.Wallpaper,
                     onClick = { selectedCategory = "Background" }
                 )
@@ -1344,8 +1401,41 @@ private fun LauncherSettingsScreen(
             }
 
             "Background" -> {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) {
+                        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                        onWallpaperChange(uri.toString())
+                    }
+                }
                 SettingsSectionTitle("START SCREEN")
-                SettingsInfoText("Wallpaper, background blur, and dimming controls will be added here.")
+                Text("Choose an image to use behind your Start tiles.", color = LocalSecondaryText.current, fontSize = 14.sp)
+                Row(modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(modifier = Modifier.size(76.dp).background(LocalUiSurface.current, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+                        if (wallpaperUri != null) {
+                            val preview = remember(wallpaperUri) { runCatching { context.contentResolver.openInputStream(Uri.parse(wallpaperUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull() }
+                            if (preview != null) Image(preview, contentDescription = "Selected wallpaper", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        } else Icon(Icons.Filled.Wallpaper, contentDescription = null, tint = LocalSecondaryText.current, modifier = Modifier.size(30.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(if (wallpaperUri == null) "No wallpaper selected" else "Custom wallpaper", color = LocalPrimaryText.current, fontSize = 15.sp)
+                        Text("Choose an image from your device.", color = LocalSecondaryText.current, fontSize = 12.sp)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.background(LocalMetroAccent.current, RoundedCornerShape(3.dp)).clickable { wallpaperPicker.launch(arrayOf("image/*")) }.padding(horizontal = 16.dp, vertical = 11.dp)) {
+                        Text(if (wallpaperUri == null) "Choose wallpaper" else "Change wallpaper", color = Color.White, fontSize = 14.sp)
+                    }
+                    if (wallpaperUri != null) TextButton(onClick = { onWallpaperChange(null) }) { Text("Remove", color = LocalPrimaryText.current) }
+                }
+                Spacer(modifier = Modifier.height(26.dp))
+                SettingsSectionTitle("BLUR")
+                Text("${backgroundBlur.toInt()} dp", color = LocalSecondaryText.current, fontSize = 13.sp)
+                Slider(value = backgroundBlur, onValueChange = onBackgroundBlurChange, valueRange = 0f..24f)
+                Spacer(modifier = Modifier.height(20.dp))
+                SettingsSectionTitle("DIMMING")
+                Text("${(backgroundDimming * 100).toInt()}%", color = LocalSecondaryText.current, fontSize = 13.sp)
+                Slider(value = backgroundDimming, onValueChange = onBackgroundDimmingChange, valueRange = 0f..0.8f)
             }
 
             "App permissions" -> {
