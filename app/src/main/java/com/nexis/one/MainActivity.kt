@@ -68,6 +68,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -1158,6 +1160,12 @@ private fun LauncherSettingsScreen(
 
         Spacer(modifier = Modifier.height(28.dp))
 
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
         when (selectedCategory) {
             null -> {
                 SettingsCategoryRow(
@@ -1379,6 +1387,7 @@ private fun LauncherSettingsScreen(
                 SettingsDetailRow("PACKAGE", "com.nexis.one")
                 SettingsDetailRow("SOURCE", "github.com/buenanana/nexisOne")
             }
+        }
         }
     }
 }
