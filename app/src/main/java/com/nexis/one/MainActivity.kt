@@ -163,6 +163,7 @@ private const val TILE_CORNER_RADIUS_KEY = "tile_corner_radius_px"
 private const val START_WALLPAPER_KEY = "start_wallpaper_uri"
 private const val START_BLUR_KEY = "start_background_blur"
 private const val START_DIMMING_KEY = "start_background_dimming"
+private const val START_BACKGROUND_TYPE_KEY = "start_background_type"
 
 private fun contrastingTextColor(background: Color): Color {
     fun linearize(channel: Float): Float = if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).let { it * it * it }
@@ -392,6 +393,7 @@ class MainActivity : ComponentActivity() {
             var startWallpaperUri by remember { mutableStateOf(preferences.getString(START_WALLPAPER_KEY, null)) }
             var startBackgroundBlur by remember { mutableFloatStateOf(preferences.getFloat(START_BLUR_KEY, 0f)) }
             var startBackgroundDimming by remember { mutableFloatStateOf(preferences.getFloat(START_DIMMING_KEY, 0.25f)) }
+            var startBackgroundType by remember { mutableStateOf(preferences.getString(START_BACKGROUND_TYPE_KEY, "fullscreen") ?: "fullscreen") }
             val darkTheme = when (themeMode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
             val uiBackground = if (darkTheme) Color(0xFF000000) else Color(0xFFF4F4F4)
             val primaryText = if (darkTheme) Color.White else Color(0xFF171717)
@@ -477,6 +479,11 @@ class MainActivity : ComponentActivity() {
                         onBackgroundDimmingChange = { value ->
                             startBackgroundDimming = value
                             preferences.edit().putFloat(START_DIMMING_KEY, value).apply()
+                        },
+                        backgroundType = startBackgroundType,
+                        onBackgroundTypeChange = { value ->
+                            startBackgroundType = value
+                            preferences.edit().putString(START_BACKGROUND_TYPE_KEY, value).apply()
                         }
                     )
                 }
@@ -629,7 +636,9 @@ private fun LauncherShell(
     backgroundBlur: Float,
     onBackgroundBlurChange: (Float) -> Unit,
     backgroundDimming: Float,
-    onBackgroundDimmingChange: (Float) -> Unit
+    onBackgroundDimmingChange: (Float) -> Unit,
+    backgroundType: String,
+    onBackgroundTypeChange: (String) -> Unit
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
@@ -800,7 +809,8 @@ private fun LauncherShell(
                         onOpenSettings = { showSettings = true },
                         wallpaperUri = wallpaperUri,
                         backgroundBlur = backgroundBlur,
-                        backgroundDimming = backgroundDimming
+                        backgroundDimming = backgroundDimming,
+                        backgroundType = backgroundType
                     )
                 } else {
                     AppListScreen(
@@ -852,7 +862,9 @@ private fun LauncherShell(
                 backgroundBlur = backgroundBlur,
                 onBackgroundBlurChange = onBackgroundBlurChange,
                 backgroundDimming = backgroundDimming,
-                onBackgroundDimmingChange = onBackgroundDimmingChange
+                onBackgroundDimmingChange = onBackgroundDimmingChange,
+                backgroundType = backgroundType,
+                onBackgroundTypeChange = onBackgroundTypeChange
             )
         }
     }
@@ -877,7 +889,8 @@ private fun StartScreen(
     onOpenSettings: () -> Unit,
     wallpaperUri: String?,
     backgroundBlur: Float,
-    backgroundDimming: Float
+    backgroundDimming: Float,
+    backgroundType: String
 ) {
     var selectedPackage by remember { mutableStateOf<String?>(null) }
     var draggedPackage by remember { mutableStateOf<String?>(null) }
@@ -939,8 +952,10 @@ private fun StartScreen(
                 wallpaperContext.contentResolver.openInputStream(Uri.parse(value))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
             }.getOrNull() }
         }
-        if (wallpaperBitmap != null) Image(bitmap = wallpaperBitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(backgroundBlur.dp))
-        if (backgroundDimming > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = backgroundDimming)))
+        if (backgroundType == "fullscreen") {
+            if (wallpaperBitmap != null) Image(bitmap = wallpaperBitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(backgroundBlur.dp))
+            if (backgroundDimming > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = backgroundDimming)))
+        }
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -985,6 +1000,9 @@ private fun StartScreen(
                             AppTile(
                                 app = app,
                                 tileSize = tile.size,
+                                wallpaperBitmap = if (backgroundType == "tiles") wallpaperBitmap else null,
+                                backgroundBlur = backgroundBlur,
+                                backgroundDimming = backgroundDimming,
                                 notificationCount = NotificationTileState.counts[tile.packageName] ?: 0,
                                 notificationContent = NotificationTileState.contents[tile.packageName],
                                 contactEntries = contactEntries,
@@ -1175,7 +1193,9 @@ private fun LauncherSettingsScreen(
     backgroundBlur: Float,
     onBackgroundBlurChange: (Float) -> Unit,
     backgroundDimming: Float,
-    onBackgroundDimmingChange: (Float) -> Unit
+    onBackgroundDimmingChange: (Float) -> Unit,
+    backgroundType: String,
+    onBackgroundTypeChange: (String) -> Unit
 ) {
     var selectedCategory by remember { mutableStateOf<String?>(null) }
 
@@ -1429,6 +1449,24 @@ private fun LauncherSettingsScreen(
                     if (wallpaperUri != null) TextButton(onClick = { onWallpaperChange(null) }) { Text("Remove", color = LocalPrimaryText.current) }
                 }
                 Spacer(modifier = Modifier.height(26.dp))
+                SettingsSectionTitle("BACKGROUND TYPE")
+                Text("Choose how the wallpaper appears on your Start screen.", color = LocalSecondaryText.current, fontSize = 14.sp, modifier = Modifier.padding(bottom = 12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("tiles" to "Tile background", "fullscreen" to "Fullscreen").forEach { (value, label) ->
+                        val selected = backgroundType == value
+                        Box(
+                            modifier = Modifier.weight(1f)
+                                .border(1.dp, if (selected) LocalMetroAccent.current else LocalSecondaryText.current.copy(alpha = 0.45f))
+                                .background(if (selected) LocalMetroAccent.current.copy(alpha = 0.16f) else Color.Transparent)
+                                .clickable { onBackgroundTypeChange(value) }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label, color = if (selected) LocalMetroAccent.current else LocalPrimaryText.current, fontSize = 13.sp)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
                 SettingsSectionTitle("BLUR")
                 Text("${backgroundBlur.toInt()} dp", color = LocalSecondaryText.current, fontSize = 13.sp)
                 Slider(value = backgroundBlur, onValueChange = onBackgroundBlurChange, valueRange = 0f..24f)
@@ -1634,6 +1672,9 @@ private fun SettingsDetailRow(label: String, value: String) {
 private fun AppTile(
     app: LauncherApp,
     tileSize: TileSize,
+    wallpaperBitmap: ImageBitmap?,
+    backgroundBlur: Float,
+    backgroundDimming: Float,
     notificationCount: Int,    notificationContent: NotificationTileContent?,
     contactEntries: List<ContactTileEntry>,
     entranceKey: Int,
@@ -1756,6 +1797,10 @@ private fun AppTile(
                 }
             )
     ) {
+        if (wallpaperBitmap != null) {
+            Image(bitmap = wallpaperBitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(backgroundBlur.dp))
+            if (backgroundDimming > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = backgroundDimming)))
+        }
         if (tileMotion.flipRotation.value < 90f || compact || app.isContactsApp) {
             Box(
                 modifier = Modifier
