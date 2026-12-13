@@ -1211,7 +1211,7 @@ private fun LauncherSettingsScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("metro" to "Metro", "fluent" to "Fluent").forEach { (style, label) ->
+                    listOf("metro" to "Metro", "flat" to "Flat", "fluent" to "Fluent").forEach { (style, label) ->
                         val selected = currentTileStyle == style
                         Box(
                             modifier = Modifier.weight(1f)
@@ -1580,7 +1580,13 @@ private fun AppTile(
     val tileTransparency = LocalTileTransparency.current
     val tileCornerRadiusPx = LocalTileCornerRadiusPx.current
     val tileStyle = LocalTileStyle.current
-    val tileShape = RoundedCornerShape(with(LocalDensity.current) { tileCornerRadiusPx.toDp() })
+    val styleCornerRadius = when (tileStyle) {
+        "fluent" -> 10.dp
+        "flat" -> 2.dp
+        else -> 0.dp
+    }
+    val customCornerRadius = with(LocalDensity.current) { tileCornerRadiusPx.toDp() }
+    val tileShape = RoundedCornerShape(maxOf(styleCornerRadius, customCornerRadius))
     val compact = tileSize == TileSize.SMALL
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
@@ -1619,7 +1625,13 @@ private fun AppTile(
             }
             .clip(tileShape)
             .background(tileBackground.copy(alpha = 1f - tileTransparency / 100f))
-            .then(if (tileStyle == "fluent") Modifier.border(1.dp, Color.White.copy(alpha = 0.16f), tileShape) else Modifier)
+            .then(
+                when (tileStyle) {
+                    "fluent" -> Modifier.border(1.dp, Color.White.copy(alpha = 0.20f), tileShape)
+                    "flat" -> Modifier.border(0.5.dp, tileTextColor.copy(alpha = 0.10f), tileShape)
+                    else -> Modifier
+                }
+            )
             .then(
                 if (isSelected) {
                     Modifier.pointerInput(app.packageName) {
