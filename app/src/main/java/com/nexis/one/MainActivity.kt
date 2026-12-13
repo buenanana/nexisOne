@@ -339,7 +339,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             MaterialTheme {
-                CompositionLocalProvider(LocalLocalMetroAccent.current provides accentColor) {
+                CompositionLocalProvider(LocalMetroAccent provides accentColor) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = StartBackground
@@ -1095,13 +1095,14 @@ private fun LauncherSettingsScreen(
                 )
                 var showCustomColorPicker by remember { mutableStateOf(false) }
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PresetAccentColors.forEach { preset ->
-                            Box(
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        PresetAccentColors.chunked(4).forEach { colorRow ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                colorRow.forEach { preset ->
+                                    Box(
                                 modifier = Modifier
                                     .size(30.dp)
                                     .background(preset, CircleShape)
@@ -1109,9 +1110,11 @@ private fun LauncherSettingsScreen(
                                         if (accentColor == preset) Modifier.border(2.dp, Color.White, CircleShape)
                                         else Modifier
                                     )
-                                    .clickable { onAccentColorChange(preset) }
-                                    .padding(4.dp)
-                            )
+                                        .clickable { onAccentColorChange(preset) }
+                                        .padding(4.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                     Row(
