@@ -86,9 +86,12 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -104,6 +107,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -124,6 +128,18 @@ import kotlinx.coroutines.launch
 
 private val StartBackground = Color(0xFF000000)
 private val MetroAccent = Color(0xFF00ABA9)
+private val LocalMetroAccent = compositionLocalOf { MetroAccent }
+private val PresetAccentColors = listOf(
+    Color(0xFF00ABA9), // Teal
+    Color(0xFF0078D7), // Blue
+    Color(0xFF6A00FF), // Violet
+    Color(0xFFE3008C), // Magenta
+    Color(0xFFE74856), // Red
+    Color(0xFFFF8C00), // Orange
+    Color(0xFFFFC000), // Amber
+    Color(0xFF107C10)  // Green
+)
+private const val ACCENT_COLOR_KEY = "accent_color"
 private val SecondaryText = Color(0xFFBDBDBD)
 private const val PREFERENCES_NAME = "nexis_one_launcher"
 private const val PINNED_TILES_KEY = "pinned_tiles"
@@ -316,7 +332,14 @@ class MainActivity : ComponentActivity() {
         registerPackageChangeReceiver()
 
         setContent {
+            var accentColor by remember {
+                mutableStateOf(
+                    Color(getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+                        .getInt(ACCENT_COLOR_KEY, LocalMetroAccent.current.toArgb()))
+                )
+            }
             MaterialTheme {
+                CompositionLocalProvider(LocalLocalMetroAccent.current provides accentColor) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = StartBackground
@@ -333,8 +356,15 @@ class MainActivity : ComponentActivity() {
                         contactsPermissionGranted = contactsPermissionGranted,
                         onRequestContactsPermission = { contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS) },
                         onLaunchApp = ::launchApp,
-                        onReturnAnimationFinished = ::completeReturnAnimation
+                        onReturnAnimationFinished = ::completeReturnAnimation,
+                        accentColor = accentColor,
+                        onAccentColorChange = { selected ->
+                            accentColor = selected
+                            getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+                                .edit().putInt(ACCENT_COLOR_KEY, selected.toArgb()).apply()
+                        }
                     )
+                }
                 }
             }
         }
@@ -472,7 +502,9 @@ private fun LauncherShell(
     contactsPermissionGranted: Boolean,
     onRequestContactsPermission: () -> Unit,
     onLaunchApp: (LauncherApp, TileBounds?, Boolean) -> Unit,
-    onReturnAnimationFinished: () -> Unit
+    onReturnAnimationFinished: () -> Unit,
+    accentColor: Color,
+    onAccentColorChange: (Color) -> Unit
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
@@ -666,7 +698,7 @@ private fun LauncherShell(
                     modifier = Modifier
                         .size(width = if (currentPage == page) 22.dp else 6.dp, height = 6.dp)
                         .background(
-                            color = if (currentPage == page) MetroAccent else SecondaryText
+                            color = if (currentPage == page) LocalMetroAccent.current else SecondaryText
                         )
                 )
             }
@@ -680,7 +712,9 @@ private fun LauncherShell(
                 },
                 onRequestContactsPermission = onRequestContactsPermission,
                 contactsPermissionGranted = contactsPermissionGranted,
-                notificationAccessEnabled = notificationAccessEnabled
+                notificationAccessEnabled = notificationAccessEnabled,
+                accentColor = accentColor,
+                onAccentColorChange = onAccentColorChange
             )
         }
     }
@@ -926,7 +960,7 @@ private fun StartScreen(
             item {
                 Text(
                     text = "Enable notification access to use live tiles",
-                    color = MetroAccent,
+                    color = LocalMetroAccent.current,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 10.dp).clickable(onClick = onRequestNotificationAccess)
                 )
@@ -980,7 +1014,9 @@ private fun LauncherSettingsScreen(
     onOpenNotificationAccess: () -> Unit,
     onRequestContactsPermission: () -> Unit,
     contactsPermissionGranted: Boolean,
-    notificationAccessEnabled: Boolean
+    notificationAccessEnabled: Boolean,
+    accentColor: Color,
+    onAccentColorChange: (Color) -> Unit
 ) {
     var selectedCategory by remember { mutableStateOf<String?>(null) }
 
@@ -1050,8 +1086,60 @@ private fun LauncherSettingsScreen(
             }
 
             "Theme & colors" -> {
-                SettingsSectionTitle("APPEARANCE")
-                SettingsInfoText("Theme and accent color controls will be added here.")
+                SettingsSectionTitle("ACCENT COLOR")
+                Text(
+                    text = "Choose a color for highlights and interactive elements.",
+                    color = SecondaryText,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(bottom = 18.dp)
+                )
+                var showCustomColorPicker by remember { mutableStateOf(false) }
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PresetAccentColors.forEach { preset ->
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .background(preset, CircleShape)
+                                    .then(
+                                        if (accentColor == preset) Modifier.border(2.dp, Color.White, CircleShape)
+                                        else Modifier
+                                    )
+                                    .clickable { onAccentColorChange(preset) }
+                                    .padding(4.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.clickable { showCustomColorPicker = true }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .border(1.dp, SecondaryText, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("+", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Light)
+                        }
+                        Text("Choose a custom color", color = Color.White, fontSize = 15.sp)
+                    }
+                }
+                if (showCustomColorPicker) {
+                    CustomAccentColorDialog(
+                        initialColor = accentColor,
+                        onDismiss = { showCustomColorPicker = false },
+                        onApply = {
+                            onAccentColorChange(it)
+                            showCustomColorPicker = false
+                        }
+                    )
+                }
             }
 
             "Background" -> {
@@ -1093,13 +1181,62 @@ private fun LauncherSettingsScreen(
                     fontSize = 14.sp,
                     modifier = Modifier.padding(top = 6.dp, bottom = 26.dp)
                 )
-                SettingsDetailRow("VERSION", "0.8.7")
-                SettingsDetailRow("BUILD", "82")
+                SettingsDetailRow("VERSION", "0.8.9")
+                SettingsDetailRow("BUILD", "84")
                 SettingsDetailRow("PACKAGE", "com.nexis.one")
                 SettingsDetailRow("SOURCE", "github.com/buenanana/nexisOne")
             }
         }
     }
+}
+
+@Composable
+private fun CustomAccentColorDialog(
+    initialColor: Color,
+    onDismiss: () -> Unit,
+    onApply: (Color) -> Unit
+) {
+    var red by remember(initialColor) { mutableFloatStateOf(initialColor.red * 255f) }
+    var green by remember(initialColor) { mutableFloatStateOf(initialColor.green * 255f) }
+    var blue by remember(initialColor) { mutableFloatStateOf(initialColor.blue * 255f) }
+    val selectedColor = Color(red / 255f, green / 255f, blue / 255f)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF202020),
+        title = { Text("Custom accent color", color = Color.White) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .background(selectedColor, androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                )
+                Text("Red", color = Color.White, fontSize = 12.sp)
+                Slider(value = red, onValueChange = { red = it }, valueRange = 0f..255f)
+                Text("Green", color = Color.White, fontSize = 12.sp)
+                Slider(value = green, onValueChange = { green = it }, valueRange = 0f..255f)
+                Text("Blue", color = Color.White, fontSize = 12.sp)
+                Slider(value = blue, onValueChange = { blue = it }, valueRange = 0f..255f)
+                Text(
+                    text = "#%02X%02X%02X".format(red.toInt(), green.toInt(), blue.toInt()),
+                    color = SecondaryText,
+                    fontSize = 12.sp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onApply(selectedColor) }) {
+                Text("Apply", color = selectedColor)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = Color.White)
+            }
+        }
+    )
 }
 
 @Composable
@@ -1119,7 +1256,7 @@ private fun SettingsCategoryRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MetroAccent,
+            tint = LocalMetroAccent.current,
             modifier = Modifier.size(26.dp)
         )
         Column(
@@ -1143,7 +1280,7 @@ private fun SettingsCategoryRow(
 private fun SettingsSectionTitle(text: String) {
     Text(
         text = text,
-        color = MetroAccent,
+        color = LocalMetroAccent.current,
         fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
         letterSpacing = 0.8.sp,
@@ -1171,12 +1308,12 @@ private fun SettingsPermissionRow(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, color = Color.White, fontSize = 17.sp)
-                Text(status, color = MetroAccent, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                Text(status, color = LocalMetroAccent.current, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
             }
             if (actionLabel != null) {
                 Text(
                     actionLabel.uppercase(),
-                    color = MetroAccent,
+                    color = LocalMetroAccent.current,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable(onClick = onAction).padding(10.dp)
@@ -1195,7 +1332,7 @@ private fun SettingsPermissionRow(
 @Composable
 private fun SettingsDetailRow(label: String, value: String) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-        Text(label, color = MetroAccent, fontSize = 11.sp, letterSpacing = 0.8.sp)
+        Text(label, color = LocalMetroAccent.current, fontSize = 11.sp, letterSpacing = 0.8.sp)
         Text(value, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(top = 3.dp))
     }
 }
@@ -1469,7 +1606,7 @@ private fun AppListScreen(
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = "Search apps",
-                    tint = MetroAccent
+                    tint = LocalMetroAccent.current
                 )
             },
             singleLine = true,
@@ -1478,8 +1615,8 @@ private fun AppListScreen(
                 unfocusedContainerColor = Color(0xFF202020),
                 focusedTextColor = Color.White,
                 unfocusedTextColor = Color.White,
-                cursorColor = MetroAccent,
-                focusedIndicatorColor = MetroAccent,
+                cursorColor = LocalMetroAccent.current,
+                focusedIndicatorColor = LocalMetroAccent.current,
                 unfocusedIndicatorColor = SecondaryText
             )
         )
@@ -1504,11 +1641,11 @@ private fun AppListScreen(
                 item(key = "header-$letter") {
                     Text(
                         text = letter,
-                        color = MetroAccent,                        fontSize = 22.sp,
+                        color = LocalMetroAccent.current,                        fontSize = 22.sp,
                         fontWeight = FontWeight.Light,
                         modifier = Modifier
                             .padding(top = 12.dp, bottom = 4.dp)
-                            .border(1.dp, MetroAccent)
+                            .border(1.dp, LocalMetroAccent.current)
                             .clickable { showLetterPicker = true }
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     )
@@ -1551,7 +1688,7 @@ private fun AppListScreen(
                                         .weight(1f)
                                         .aspectRatio(1f)
                                         .background(
-                                            if (available) MetroAccent.copy(alpha = 0.18f)
+                                            if (available) LocalMetroAccent.current.copy(alpha = 0.18f)
                                             else Color.White.copy(alpha = 0.035f)
                                         )
                                         .clickable(enabled = available) {
@@ -1566,7 +1703,7 @@ private fun AppListScreen(
                                 ) {
                                     Text(
                                         text = letter,
-                                        color = if (available) MetroAccent else SecondaryText.copy(alpha = 0.35f),
+                                        color = if (available) LocalMetroAccent.current else SecondaryText.copy(alpha = 0.35f),
                                         fontSize = 25.sp,
                                         fontWeight = FontWeight.Light
                                     )
