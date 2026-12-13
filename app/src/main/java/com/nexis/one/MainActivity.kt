@@ -86,6 +86,7 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -129,6 +130,7 @@ import kotlinx.coroutines.launch
 private val StartBackground = Color(0xFF000000)
 private val MetroAccent = Color(0xFF00ABA9)
 private val LocalMetroAccent = compositionLocalOf { MetroAccent }
+private val LocalAccentTilesEnabled = compositionLocalOf { true }
 private val PresetAccentColors = listOf(
     Color(0xFF00ABA9), // Teal
     Color(0xFF0078D7), // Blue
@@ -140,6 +142,7 @@ private val PresetAccentColors = listOf(
     Color(0xFF107C10)  // Green
 )
 private const val ACCENT_COLOR_KEY = "accent_color"
+private const val ACCENT_TILES_ENABLED_KEY = "accent_tiles_enabled"
 private val SecondaryText = Color(0xFFBDBDBD)
 private const val PREFERENCES_NAME = "nexis_one_launcher"
 private const val PINNED_TILES_KEY = "pinned_tiles"
@@ -332,14 +335,20 @@ class MainActivity : ComponentActivity() {
         registerPackageChangeReceiver()
 
         setContent {
+            val preferences = getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
             var accentColor by remember {
                 mutableStateOf(
-                    Color(getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-                        .getInt(ACCENT_COLOR_KEY, MetroAccent.toArgb()))
+                    Color(preferences.getInt(ACCENT_COLOR_KEY, MetroAccent.toArgb()))
                 )
             }
+            var accentTilesEnabled by remember {
+                mutableStateOf(preferences.getBoolean(ACCENT_TILES_ENABLED_KEY, true))
+            }
             MaterialTheme {
-                CompositionLocalProvider(LocalMetroAccent provides accentColor) {
+                CompositionLocalProvider(
+                    LocalMetroAccent provides accentColor,
+                    LocalAccentTilesEnabled provides accentTilesEnabled
+                ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = StartBackground
@@ -360,8 +369,12 @@ class MainActivity : ComponentActivity() {
                         accentColor = accentColor,
                         onAccentColorChange = { selected ->
                             accentColor = selected
-                            getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-                                .edit().putInt(ACCENT_COLOR_KEY, selected.toArgb()).apply()
+                            preferences.edit().putInt(ACCENT_COLOR_KEY, selected.toArgb()).apply()
+                        },
+                        accentTilesEnabled = accentTilesEnabled,
+                        onAccentTilesEnabledChange = { enabled ->
+                            accentTilesEnabled = enabled
+                            preferences.edit().putBoolean(ACCENT_TILES_ENABLED_KEY, enabled).apply()
                         }
                     )
                 }
@@ -504,7 +517,9 @@ private fun LauncherShell(
     onLaunchApp: (LauncherApp, TileBounds?, Boolean) -> Unit,
     onReturnAnimationFinished: () -> Unit,
     accentColor: Color,
-    onAccentColorChange: (Color) -> Unit
+    onAccentColorChange: (Color) -> Unit,
+    accentTilesEnabled: Boolean,
+    onAccentTilesEnabledChange: (Boolean) -> Unit
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
@@ -714,7 +729,9 @@ private fun LauncherShell(
                 contactsPermissionGranted = contactsPermissionGranted,
                 notificationAccessEnabled = notificationAccessEnabled,
                 accentColor = accentColor,
-                onAccentColorChange = onAccentColorChange
+                onAccentColorChange = onAccentColorChange,
+                accentTilesEnabled = accentTilesEnabled,
+                onAccentTilesEnabledChange = onAccentTilesEnabledChange
             )
         }
     }
@@ -1016,7 +1033,9 @@ private fun LauncherSettingsScreen(
     contactsPermissionGranted: Boolean,
     notificationAccessEnabled: Boolean,
     accentColor: Color,
-    onAccentColorChange: (Color) -> Unit
+    onAccentColorChange: (Color) -> Unit,
+    accentTilesEnabled: Boolean,
+    onAccentTilesEnabledChange: (Boolean) -> Unit
 ) {
     var selectedCategory by remember { mutableStateOf<String?>(null) }
 
@@ -1132,6 +1151,26 @@ private fun LauncherSettingsScreen(
                         }
                         Text("Choose a custom color", color = Color.White, fontSize = 15.sp)
                     }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+                SettingsSectionTitle("TILE APPEARANCE")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Use accent color for tiles", color = Color.White, fontSize = 16.sp)
+                        Text(
+                            "Adaptive icons use their foreground over your selected accent color.",
+                            color = SecondaryText,
+                            fontSize = 13.sp
+                        )
+                    }
+                    Switch(
+                        checked = accentTilesEnabled,
+                        onCheckedChange = onAccentTilesEnabledChange
+                    )
                 }
                 if (showCustomColorPicker) {
                     CustomAccentColorDialog(
@@ -1382,6 +1421,8 @@ private fun AppTile(
             )
         }
     }
+    val accentTilesEnabled = LocalAccentTilesEnabled.current
+    val accentColor = LocalMetroAccent.current
     val compact = tileSize == TileSize.SMALL
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
@@ -1418,7 +1459,7 @@ private fun AppTile(
                 shadowElevation = tileMotion.launchTranslationZ.value
                 cameraDistance = 12f * density
             }
-            .background(tileIcon.tileColor)
+            .background(if (accentTilesEnabled) accentColor else tileIcon.tileColor)
             .then(
                 if (isSelected) {
                     Modifier.pointerInput(app.packageName) {
