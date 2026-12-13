@@ -43,8 +43,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -71,6 +73,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextField
@@ -131,6 +135,19 @@ private val StartBackground = Color(0xFF000000)
 private val MetroAccent = Color(0xFF00ABA9)
 private val LocalMetroAccent = compositionLocalOf { MetroAccent }
 private val LocalAccentTilesEnabled = compositionLocalOf { true }
+private val LocalUiBackground = compositionLocalOf { Color(0xFF000000) }
+private val LocalPrimaryText = compositionLocalOf { Color.White }
+private val LocalSecondaryText = compositionLocalOf { Color(0xFFBDBDBD) }
+private val LocalUiSurface = compositionLocalOf { Color(0xFF202020) }
+private const val THEME_MODE_KEY = "theme_mode"
+
+private fun contrastingTextColor(background: Color): Color {
+    fun linearize(channel: Float): Float = if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).let { it * it * it }
+    val luminance = 0.2126f * linearize(background.red) + 0.7152f * linearize(background.green) + 0.0722f * linearize(background.blue)
+    val whiteContrast = 1.05f / (luminance + 0.05f)
+    val darkContrast = (luminance + 0.05f) / (0.0056f + 0.05f)
+    return if (darkContrast >= whiteContrast) Color(0xFF111111) else Color.White
+}
 private val PresetAccentColors = listOf(
     Color(0xFF00ABA9), // Teal
     Color(0xFF0078D7), // Blue
@@ -344,14 +361,29 @@ class MainActivity : ComponentActivity() {
             var accentTilesEnabled by remember {
                 mutableStateOf(preferences.getBoolean(ACCENT_TILES_ENABLED_KEY, true))
             }
-            MaterialTheme {
+            var themeMode by remember { mutableStateOf(preferences.getString(THEME_MODE_KEY, "system") ?: "system") }
+            val darkTheme = when (themeMode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+            val uiBackground = if (darkTheme) Color(0xFF000000) else Color(0xFFF4F4F4)
+            val primaryText = if (darkTheme) Color.White else Color(0xFF171717)
+            val secondaryText = if (darkTheme) Color(0xFFBDBDBD) else Color(0xFF626262)
+            val uiSurface = if (darkTheme) Color(0xFF202020) else Color(0xFFE8E8E8)
+            val appColorScheme = if (darkTheme) {
+                darkColorScheme(primary = accentColor, background = uiBackground, surface = uiSurface, onBackground = primaryText, onSurface = primaryText)
+            } else {
+                lightColorScheme(primary = accentColor, background = uiBackground, surface = uiSurface, onBackground = primaryText, onSurface = primaryText)
+            }
+            MaterialTheme(colorScheme = appColorScheme) {
                 CompositionLocalProvider(
                     LocalMetroAccent provides accentColor,
-                    LocalAccentTilesEnabled provides accentTilesEnabled
+                    LocalAccentTilesEnabled provides accentTilesEnabled,
+                    LocalUiBackground provides uiBackground,
+                    LocalPrimaryText provides primaryText,
+                    LocalSecondaryText provides secondaryText,
+                    LocalUiSurface provides uiSurface
                 ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = StartBackground
+                    color = uiBackground
                 ) {
                     LauncherShell(
                         context = this,
@@ -375,6 +407,11 @@ class MainActivity : ComponentActivity() {
                         onAccentTilesEnabledChange = { enabled ->
                             accentTilesEnabled = enabled
                             preferences.edit().putBoolean(ACCENT_TILES_ENABLED_KEY, enabled).apply()
+                        },
+                        themeMode = themeMode,
+                        onThemeModeChange = { mode ->
+                            themeMode = mode
+                            preferences.edit().putString(THEME_MODE_KEY, mode).apply()
                         }
                     )
                 }
@@ -519,7 +556,9 @@ private fun LauncherShell(
     accentColor: Color,
     onAccentColorChange: (Color) -> Unit,
     accentTilesEnabled: Boolean,
-    onAccentTilesEnabledChange: (Boolean) -> Unit
+    onAccentTilesEnabledChange: (Boolean) -> Unit,
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit
 ) {
     var currentPage by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
@@ -731,7 +770,9 @@ private fun LauncherShell(
                 accentColor = accentColor,
                 onAccentColorChange = onAccentColorChange,
                 accentTilesEnabled = accentTilesEnabled,
-                onAccentTilesEnabledChange = onAccentTilesEnabledChange
+                onAccentTilesEnabledChange = onAccentTilesEnabledChange,
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange
             )
         }
     }
@@ -986,7 +1027,7 @@ private fun StartScreen(
         item {
             Text(
                 text = "Swipe to see all apps",
-                color = SecondaryText,
+                color = LocalSecondaryText.current,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(top = 8.dp)
             )
@@ -1002,7 +1043,7 @@ private fun StartScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(56.dp)
-                    .background(Color.Black)
+                    .background(LocalUiSurface.current)
                     .padding(start = 4.dp, end = 8.dp),
                 horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically
@@ -1035,7 +1076,9 @@ private fun LauncherSettingsScreen(
     accentColor: Color,
     onAccentColorChange: (Color) -> Unit,
     accentTilesEnabled: Boolean,
-    onAccentTilesEnabledChange: (Boolean) -> Unit
+    onAccentTilesEnabledChange: (Boolean) -> Unit,
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit
 ) {
     var selectedCategory by remember { mutableStateOf<String?>(null) }
 
@@ -1046,7 +1089,8 @@ private fun LauncherSettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(StartBackground)
+            .background(LocalUiBackground.current)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
             .padding(horizontal = 24.dp, vertical = 28.dp)
     ) {
         Row(
@@ -1056,7 +1100,7 @@ private fun LauncherSettingsScreen(
             Icon(
                 imageVector = Icons.Filled.Close,
                 contentDescription = if (selectedCategory == null) "Close settings" else "Back",
-                tint = Color.White,
+                tint = LocalPrimaryText.current,
                 modifier = Modifier
                     .size(32.dp)
                     .clickable {
@@ -1066,7 +1110,7 @@ private fun LauncherSettingsScreen(
             )
             Text(
                 text = selectedCategory?.uppercase() ?: "SETTINGS",
-                color = Color.White,
+                color = LocalPrimaryText.current,
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Light,
                 letterSpacing = 1.sp,
@@ -1105,10 +1149,20 @@ private fun LauncherSettingsScreen(
             }
 
             "Theme & colors" -> {
+                SettingsSectionTitle("APP APPEARANCE")
+                Text("Choose how nexis One looks.", color = LocalSecondaryText.current, fontSize = 14.sp)
+                Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("light" to "Light", "dark" to "Dark", "system" to "System").forEach { (mode, label) ->
+                        val selected = themeMode == mode
+                        Box(modifier = Modifier.weight(1f).border(1.dp, if (selected) LocalMetroAccent.current else LocalSecondaryText.current.copy(alpha = 0.45f), androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).background(if (selected) LocalMetroAccent.current.copy(alpha = 0.16f) else Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).clickable { onThemeModeChange(mode) }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                            Text(label, color = if (selected) LocalMetroAccent.current else LocalPrimaryText.current, fontSize = 14.sp)
+                        }
+                    }
+                }
                 SettingsSectionTitle("ACCENT COLOR")
                 Text(
                     text = "Choose a color for highlights and interactive elements.",
-                    color = SecondaryText,
+                    color = LocalSecondaryText.current,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(bottom = 18.dp)
                 )
@@ -1147,9 +1201,9 @@ private fun LauncherSettingsScreen(
                                 .border(1.dp, SecondaryText, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("+", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Light)
+                            Text("+", color = LocalPrimaryText.current, fontSize = 22.sp, fontWeight = FontWeight.Light)
                         }
-                        Text("Choose a custom color", color = Color.White, fontSize = 15.sp)
+                        Text("Choose a custom color", color = LocalPrimaryText.current, fontSize = 15.sp)
                     }
                 }
                 Spacer(modifier = Modifier.height(24.dp))
@@ -1160,10 +1214,10 @@ private fun LauncherSettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Use accent color for tiles", color = Color.White, fontSize = 16.sp)
+                        Text("Use accent color for tiles", color = LocalPrimaryText.current, fontSize = 16.sp)
                         Text(
-                            "Adaptive icons use their foreground over your selected accent color.",
-                            color = SecondaryText,
+                            "Adaptive icons use their foreground over your selected accent color. Tile labels automatically adjust for contrast.",
+                            color = LocalSecondaryText.current,
                             fontSize = 13.sp
                         )
                     }
@@ -1213,13 +1267,13 @@ private fun LauncherSettingsScreen(
             "About" -> {
                 Text(
                     text = "nexis One",
-                    color = Color.White,
+                    color = LocalPrimaryText.current,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Light
                 )
                 Text(
                     text = "A Windows Phone-inspired Android launcher.",
-                    color = SecondaryText,
+                    color = LocalSecondaryText.current,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(top = 6.dp, bottom = 26.dp)
                 )
@@ -1245,8 +1299,8 @@ private fun CustomAccentColorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF202020),
-        title = { Text("Custom accent color", color = Color.White) },
+        containerColor = LocalUiSurface.current,
+        title = { Text("Custom accent color", color = LocalPrimaryText.current) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
@@ -1255,11 +1309,11 @@ private fun CustomAccentColorDialog(
                         .height(42.dp)
                         .background(selectedColor, androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
                 )
-                Text("Red", color = Color.White, fontSize = 12.sp)
+                Text("Red", color = LocalPrimaryText.current, fontSize = 12.sp)
                 Slider(value = red, onValueChange = { red = it }, valueRange = 0f..255f)
-                Text("Green", color = Color.White, fontSize = 12.sp)
+                Text("Green", color = LocalPrimaryText.current, fontSize = 12.sp)
                 Slider(value = green, onValueChange = { green = it }, valueRange = 0f..255f)
-                Text("Blue", color = Color.White, fontSize = 12.sp)
+                Text("Blue", color = LocalPrimaryText.current, fontSize = 12.sp)
                 Slider(value = blue, onValueChange = { blue = it }, valueRange = 0f..255f)
                 Text(
                     text = "#%02X%02X%02X".format(red.toInt(), green.toInt(), blue.toInt()),
@@ -1275,7 +1329,7 @@ private fun CustomAccentColorDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Color.White)
+                Text("Cancel", color = LocalPrimaryText.current)
             }
         }
     )
@@ -1306,15 +1360,15 @@ private fun SettingsCategoryRow(
                 .weight(1f)
                 .padding(start = 18.dp)
         ) {
-            Text(title, color = Color.White, fontSize = 18.sp)
+            Text(title, color = LocalPrimaryText.current, fontSize = 18.sp)
             Text(
                 subtitle,
-                color = SecondaryText,
+                color = LocalSecondaryText.current,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(top = 3.dp)
             )
         }
-        Text("›", color = SecondaryText, fontSize = 27.sp)
+        Text("›", color = LocalSecondaryText.current, fontSize = 27.sp)
     }
 }
 
@@ -1332,7 +1386,7 @@ private fun SettingsSectionTitle(text: String) {
 
 @Composable
 private fun SettingsInfoText(text: String) {
-    Text(text, color = SecondaryText, fontSize = 14.sp)
+    Text(text, color = LocalSecondaryText.current, fontSize = 14.sp)
 }
 
 @Composable
@@ -1349,7 +1403,7 @@ private fun SettingsPermissionRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, color = Color.White, fontSize = 17.sp)
+                Text(title, color = LocalPrimaryText.current, fontSize = 17.sp)
                 Text(status, color = LocalMetroAccent.current, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
             }
             if (actionLabel != null) {
@@ -1364,7 +1418,7 @@ private fun SettingsPermissionRow(
         }
         Text(
             description,
-            color = SecondaryText,
+            color = LocalSecondaryText.current,
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 6.dp)
         )
@@ -1375,7 +1429,7 @@ private fun SettingsPermissionRow(
 private fun SettingsDetailRow(label: String, value: String) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Text(label, color = LocalMetroAccent.current, fontSize = 11.sp, letterSpacing = 0.8.sp)
-        Text(value, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(top = 3.dp))
+        Text(value, color = LocalPrimaryText.current, fontSize = 15.sp, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
@@ -1423,6 +1477,8 @@ private fun AppTile(
     }
     val accentTilesEnabled = LocalAccentTilesEnabled.current
     val accentColor = LocalMetroAccent.current
+    val tileBackground = if (accentTilesEnabled) accentColor else tileIcon.tileColor
+    val tileTextColor = contrastingTextColor(tileBackground)
     val compact = tileSize == TileSize.SMALL
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
@@ -1459,7 +1515,7 @@ private fun AppTile(
                 shadowElevation = tileMotion.launchTranslationZ.value
                 cameraDistance = 12f * density
             }
-            .background(if (accentTilesEnabled) accentColor else tileIcon.tileColor)
+            .background(tileBackground)
             .then(
                 if (isSelected) {
                     Modifier.pointerInput(app.packageName) {
@@ -1516,7 +1572,7 @@ private fun AppTile(
                         )
                         Text(
                             text = app.label,
-                            color = Color.White,
+                            color = tileTextColor,
                             fontSize = if (compact) 9.sp else 14.sp,
                             maxLines = if (compact) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
@@ -1540,7 +1596,7 @@ private fun AppTile(
             ) {
                 Text(
                     text = app.label.uppercase(),
-                    color = Color.White,
+                    color = tileTextColor,
                     fontSize = if (tileSize == TileSize.WIDE) 19.sp else 15.sp,
                     fontWeight = FontWeight.Light,
                     maxLines = 2,
@@ -1549,7 +1605,7 @@ private fun AppTile(
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(
                         text = notificationContent?.title?.takeIf { it.isNotBlank() } ?: app.label,
-                        color = Color.White,
+                        color = tileTextColor,
                         fontSize = if (tileSize == TileSize.WIDE) 16.sp else 13.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 2,
@@ -1557,7 +1613,7 @@ private fun AppTile(
                     )
                     Text(
                         text = notificationContent?.text?.takeIf { it.isNotBlank() } ?: "Open app to view",
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = tileTextColor.copy(alpha = 0.9f),
                         fontSize = if (tileSize == TileSize.WIDE) 13.sp else 11.sp,
                         maxLines = if (tileSize == TileSize.WIDE) 3 else 2,
                         overflow = TextOverflow.Ellipsis
@@ -1565,7 +1621,7 @@ private fun AppTile(
                 }
                 Text(
                     text = if (notificationCount == 1) "1 NEW NOTIFICATION" else "$notificationCount NEW NOTIFICATIONS",
-                    color = Color.White.copy(alpha = 0.68f),
+                    color = tileTextColor.copy(alpha = 0.68f),
                     fontSize = 9.sp,
                     letterSpacing = 0.8.sp,
                     maxLines = 1
@@ -1632,7 +1688,7 @@ private fun AppListScreen(
     ) {
         Text(
             text = "APPS",
-            color = Color.White,
+            color = LocalPrimaryText.current,
             fontSize = 34.sp,
             fontWeight = FontWeight.Light,
             letterSpacing = 1.sp,
@@ -1645,7 +1701,7 @@ private fun AppListScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 10.dp),
-            placeholder = { Text("Search apps", color = SecondaryText) },
+            placeholder = { Text("Search apps", color = LocalSecondaryText.current) },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Default.Search,
@@ -1655,13 +1711,13 @@ private fun AppListScreen(
             },
             singleLine = true,
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color(0xFF202020),
-                unfocusedContainerColor = Color(0xFF202020),
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
+                focusedContainerColor = LocalUiSurface.current,
+                unfocusedContainerColor = LocalUiSurface.current,
+                focusedTextColor = LocalPrimaryText.current,
+                unfocusedTextColor = LocalPrimaryText.current,
                 cursorColor = LocalMetroAccent.current,
                 focusedIndicatorColor = LocalMetroAccent.current,
-                unfocusedIndicatorColor = SecondaryText
+                unfocusedIndicatorColor = LocalSecondaryText.current
             )
         )
 
@@ -1675,7 +1731,7 @@ private fun AppListScreen(
                 item {
                     Text(
                         text = if (searchQuery.isBlank()) "No apps available" else "No apps found",
-                        color = SecondaryText,
+                        color = LocalSecondaryText.current,
                         fontSize = 15.sp,
                         modifier = Modifier.padding(top = 20.dp)
                     )
@@ -1714,7 +1770,7 @@ private fun AppListScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.92f)),
+                    .background(LocalUiSurface.current.copy(alpha = 0.96f)),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
@@ -1747,7 +1803,7 @@ private fun AppListScreen(
                                 ) {
                                     Text(
                                         text = letter,
-                                        color = if (available) LocalMetroAccent.current else SecondaryText.copy(alpha = 0.35f),
+                                        color = if (available) LocalMetroAccent.current else LocalSecondaryText.current.copy(alpha = 0.35f),
                                         fontSize = 25.sp,
                                         fontWeight = FontWeight.Light
                                     )
@@ -1894,7 +1950,7 @@ private fun AppListItem(
         Spacer(modifier = Modifier.width(18.dp))
         Text(
             text = app.label,
-            color = Color.White,
+            color = LocalPrimaryText.current,
             fontSize = 17.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
