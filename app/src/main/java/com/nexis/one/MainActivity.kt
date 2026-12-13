@@ -46,6 +46,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.combinedClickable
@@ -139,7 +141,19 @@ private val LocalUiBackground = compositionLocalOf { Color(0xFF000000) }
 private val LocalPrimaryText = compositionLocalOf { Color.White }
 private val LocalSecondaryText = compositionLocalOf { Color(0xFFBDBDBD) }
 private val LocalUiSurface = compositionLocalOf { Color(0xFF202020) }
+private val LocalTileLabelsVisible = compositionLocalOf { true }
+private val LocalTileTransparency = compositionLocalOf { 0f }
+private val LocalTileCornerRadiusPx = compositionLocalOf { 0f }
+private val LocalTileStyle = compositionLocalOf { "metro" }
+private val LocalSetTileLabelsVisible = compositionLocalOf<(Boolean) -> Unit> { {} }
+private val LocalSetTileTransparency = compositionLocalOf<(Float) -> Unit> { {} }
+private val LocalSetTileCornerRadius = compositionLocalOf<(Float) -> Unit> { {} }
+private val LocalSetTileStyle = compositionLocalOf<(String) -> Unit> { {} }
 private const val THEME_MODE_KEY = "theme_mode"
+private const val TILE_STYLE_KEY = "tile_style"
+private const val TILE_TRANSPARENCY_KEY = "tile_transparency"
+private const val TILE_LABELS_VISIBLE_KEY = "tile_labels_visible"
+private const val TILE_CORNER_RADIUS_KEY = "tile_corner_radius_px"
 
 private fun contrastingTextColor(background: Color): Color {
     fun linearize(channel: Float): Float = if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).let { it * it * it }
@@ -362,6 +376,10 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(preferences.getBoolean(ACCENT_TILES_ENABLED_KEY, true))
             }
             var themeMode by remember { mutableStateOf(preferences.getString(THEME_MODE_KEY, "system") ?: "system") }
+            var tileStyle by remember { mutableStateOf(preferences.getString(TILE_STYLE_KEY, "metro") ?: "metro") }
+            var tileTransparency by remember { mutableFloatStateOf(preferences.getFloat(TILE_TRANSPARENCY_KEY, 0f)) }
+            var tileLabelsVisible by remember { mutableStateOf(preferences.getBoolean(TILE_LABELS_VISIBLE_KEY, true)) }
+            var tileCornerRadiusPx by remember { mutableFloatStateOf(preferences.getFloat(TILE_CORNER_RADIUS_KEY, 0f)) }
             val darkTheme = when (themeMode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
             val uiBackground = if (darkTheme) Color(0xFF000000) else Color(0xFFF4F4F4)
             val primaryText = if (darkTheme) Color.White else Color(0xFF171717)
@@ -379,7 +397,27 @@ class MainActivity : ComponentActivity() {
                     LocalUiBackground provides uiBackground,
                     LocalPrimaryText provides primaryText,
                     LocalSecondaryText provides secondaryText,
-                    LocalUiSurface provides uiSurface
+                    LocalUiSurface provides uiSurface,
+                    LocalTileLabelsVisible provides tileLabelsVisible,
+                    LocalTileTransparency provides tileTransparency,
+                    LocalTileCornerRadiusPx provides tileCornerRadiusPx,
+                    LocalTileStyle provides tileStyle,
+                    LocalSetTileLabelsVisible provides { value ->
+                        tileLabelsVisible = value
+                        preferences.edit().putBoolean(TILE_LABELS_VISIBLE_KEY, value).apply()
+                    },
+                    LocalSetTileTransparency provides { value ->
+                        tileTransparency = value
+                        preferences.edit().putFloat(TILE_TRANSPARENCY_KEY, value).apply()
+                    },
+                    LocalSetTileCornerRadius provides { value ->
+                        tileCornerRadiusPx = value
+                        preferences.edit().putFloat(TILE_CORNER_RADIUS_KEY, value).apply()
+                    },
+                    LocalSetTileStyle provides { value ->
+                        tileStyle = value
+                        preferences.edit().putString(TILE_STYLE_KEY, value).apply()
+                    }
                 ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -1159,6 +1197,57 @@ private fun LauncherSettingsScreen(
                         }
                     }
                 }
+                SettingsSectionTitle("TILE STYLE")
+                Text("Choose the visual treatment for Start tiles.", color = LocalSecondaryText.current, fontSize = 14.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("metro" to "Metro", "fluent" to "Fluent").forEach { (style, label) ->
+                        val selected = LocalTileStyle.current == style
+                        Box(
+                            modifier = Modifier.weight(1f)
+                                .border(1.dp, if (selected) LocalMetroAccent.current else LocalSecondaryText.current.copy(alpha = 0.45f))
+                                .background(if (selected) LocalMetroAccent.current.copy(alpha = 0.16f) else Color.Transparent)
+                                .clickable { LocalSetTileStyle.current(style) }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label, color = if (selected) LocalMetroAccent.current else LocalPrimaryText.current, fontSize = 14.sp)
+                        }
+                    }
+                }
+                SettingsSectionTitle("TILE TRANSPARENCY")
+                Text("${LocalTileTransparency.current.toInt()}% transparent", color = LocalSecondaryText.current, fontSize = 13.sp)
+                Slider(
+                    value = LocalTileTransparency.current,
+                    onValueChange = { LocalSetTileTransparency.current(it) },
+                    valueRange = 0f..70f
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Show tile labels", color = LocalPrimaryText.current, fontSize = 16.sp)
+                        Text("Display app names beneath their tile icons.", color = LocalSecondaryText.current, fontSize = 13.sp)
+                    }
+                    Switch(
+                        checked = LocalTileLabelsVisible.current,
+                        onCheckedChange = { LocalSetTileLabelsVisible.current(it) }
+                    )
+                }
+                Spacer(modifier = Modifier.height(18.dp))
+                SettingsSectionTitle("CORNER ROUNDNESS")
+                Text("${LocalTileCornerRadiusPx.current.toInt()} px", color = LocalSecondaryText.current, fontSize = 13.sp)
+                Slider(
+                    value = LocalTileCornerRadiusPx.current,
+                    onValueChange = { LocalSetTileCornerRadius.current(it) },
+                    valueRange = 0f..32f
+                )
+                Spacer(modifier = Modifier.height(24.dp))
                 SettingsSectionTitle("ACCENT COLOR")
                 Text(
                     text = "Choose a color for highlights and interactive elements.",
@@ -1479,6 +1568,11 @@ private fun AppTile(
     val accentColor = LocalMetroAccent.current
     val tileBackground = if (accentTilesEnabled) accentColor else tileIcon.tileColor
     val tileTextColor = contrastingTextColor(tileBackground)
+    val tileLabelsVisible = LocalTileLabelsVisible.current
+    val tileTransparency = LocalTileTransparency.current
+    val tileCornerRadiusPx = LocalTileCornerRadiusPx.current
+    val tileStyle = LocalTileStyle.current
+    val tileShape = RoundedCornerShape(with(LocalDensity.current) { tileCornerRadiusPx.toDp() })
     val compact = tileSize == TileSize.SMALL
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
@@ -1515,7 +1609,9 @@ private fun AppTile(
                 shadowElevation = tileMotion.launchTranslationZ.value
                 cameraDistance = 12f * density
             }
-            .background(tileBackground)
+            .clip(tileShape)
+            .background(tileBackground.copy(alpha = 1f - tileTransparency / 100f))
+            .then(if (tileStyle == "fluent") Modifier.border(1.dp, Color.White.copy(alpha = 0.16f), tileShape) else Modifier)
             .then(
                 if (isSelected) {
                     Modifier.pointerInput(app.packageName) {
@@ -1570,7 +1666,7 @@ private fun AppTile(
                                 .size(foregroundSize)
                                 .align(Alignment.Center)
                         )
-                        Text(
+                        if (tileLabelsVisible) Text(
                             text = app.label,
                             color = tileTextColor,
                             fontSize = if (compact) 9.sp else 14.sp,
@@ -1594,7 +1690,7 @@ private fun AppTile(
                     .padding(if (tileSize == TileSize.WIDE) 16.dp else 12.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
+                if (tileLabelsVisible) Text(
                     text = app.label.uppercase(),
                     color = tileTextColor,
                     fontSize = if (tileSize == TileSize.WIDE) 19.sp else 15.sp,
