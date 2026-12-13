@@ -928,25 +928,34 @@ private fun StartScreen(
         }
     }
 
-        // A translucent app bar overlays the tiles without changing their layout.
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(56.dp)
-                .background(Color.Black.copy(alpha = 0.28f))
-                .padding(horizontal = 18.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Settings,
-                contentDescription = "Settings",
-                tint = Color.White,
+        if (isEditing) {
+            // Windows Phone-style bottom app bar. It overlays the tiles and
+            // remains outside the LazyColumn's layout, so tile sizes/positions
+            // are unchanged when the bar appears.
+            Row(
                 modifier = Modifier
-                    .size(28.dp)
-                    .clickable(onClick = onOpenSettings)
-            )
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .background(Color.Black)
+                    .padding(start = 4.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable(onClick = onOpenSettings),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = "Settings",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
         }
     }
 }
