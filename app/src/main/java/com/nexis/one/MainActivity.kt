@@ -297,8 +297,7 @@ class MainActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         windowHasFocus = hasFocus
 
-        if (returnAnimationPending && !hasFocus) {
-            lostFocusSinceLaunch = true
+        if (returnAnimationPending && !hasFocus) {            lostFocusSinceLaunch = true
         } else if (returnAnimationPending && hasFocus && lostFocusSinceLaunch) {
         }
     }
@@ -480,6 +479,7 @@ private fun LauncherShell(
     var startScreenEntrance by remember { mutableIntStateOf(0) }
     val turnstileState = remember { TurnstileState() }
     LaunchedEffect(activityResumeCount) {
+        showSettings = false
         if (turnstileState.away) {
             currentPage = 0
         } else if (currentPage == 0) {
@@ -511,6 +511,17 @@ private fun LauncherShell(
     }
     val appByPackage = remember(apps) { apps.associateBy { it.packageName } }
 
+    // Request Contacts access whenever a compatible Contacts app is present on Start.
+    // This also covers apps that were pinned by the initial/default tile setup.
+    LaunchedEffect(pinnedTiles.toList(), contactsPermissionGranted) {
+        if (!contactsPermissionGranted && pinnedTiles.any { tile ->
+                appByPackage[tile.packageName]?.isContactsApp == true
+            }
+        ) {
+            onRequestContactsPermission()
+        }
+    }
+
     LaunchedEffect(pinnedTiles.toList()) {
         val saved = JSONArray()
         pinnedTiles.forEach { tile ->
@@ -529,7 +540,6 @@ private fun LauncherShell(
     fun pinApp(app: LauncherApp) {
         if (pinnedTiles.none { it.packageName == app.packageName }) {
             pinnedTiles.add(PinnedTile(app.packageName))
-            if (app.isContactsApp && !contactsPermissionGranted) onRequestContactsPermission()
         }
     }
 
@@ -597,8 +607,7 @@ private fun LauncherShell(
             },
             label = "start-app-list-transition"
         ) { page ->
-            val pageRotation by transition.animateFloat(
-                transitionSpec = { MotionPresets.pageTurnstile() },
+            val pageRotation by transition.animateFloat(                transitionSpec = { MotionPresets.pageTurnstile() },
                 label = "page-turnstile"
             ) { state ->
                 when (state) {
@@ -897,8 +906,7 @@ private fun StartScreen(
                                         },
                                         tint = Color.Black,
                                         modifier = Modifier.size(23.dp)
-                                    )
-                                }
+                                    )                                }
                             }
                         }
                     }
@@ -1197,8 +1205,7 @@ private fun SettingsDetailRow(label: String, value: String) {
 private fun AppTile(
     app: LauncherApp,
     tileSize: TileSize,
-    notificationCount: Int,
-    notificationContent: NotificationTileContent?,
+    notificationCount: Int,    notificationContent: NotificationTileContent?,
     contactEntries: List<ContactTileEntry>,
     entranceKey: Int,
     entranceStaggerMs: Long = 0L,
@@ -1497,8 +1504,7 @@ private fun AppListScreen(
                 item(key = "header-$letter") {
                     Text(
                         text = letter,
-                        color = MetroAccent,
-                        fontSize = 22.sp,
+                        color = MetroAccent,                        fontSize = 22.sp,
                         fontWeight = FontWeight.Light,
                         modifier = Modifier
                             .padding(top = 12.dp, bottom = 4.dp)
